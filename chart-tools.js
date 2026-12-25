@@ -44,6 +44,64 @@ function button(label, run, selected) {
   return control;
 }
 
+export function findElliottWave(bars) {
+  if (!Array.isArray(bars)) return null;
+  const candles = bars.map((bar,index) => ({
+    index, time:bar?.[0], high:bar?.[2], low:bar?.[3], close:bar?.[4]
+  })).filter(bar => Number.isFinite(bar.time) && Number.isFinite(bar.high) &&
+    Number.isFinite(bar.low) && Number.isFinite(bar.close) && bar.high >= bar.low);
+  if (candles.length < 20) return null;
+
+  const sample = candles.slice(-40);
+  const averageRange = sample.reduce((total,bar,index) => {
+    const previous = sample[index-1]?.close ?? bar.close;
+    return total + Math.max(bar.high-bar.low,Math.abs(bar.high-previous),Math.abs(bar.low-previous));
+  },0) / sample.length;
+  const minimumSwing = Math.max(averageRange*1.15,Math.abs(candles.at(-1).close)*0.0035);
+  const span = 2, extrema = [];
+  for (let index=span; index<candles.length-span; index+=1) {
+    const candle = candles[index];
+    let high = true, low = true;
+    for (let offset=1; offset<=span; offset+=1) {
+      if (candle.high <= candles[index-offset].high || candle.high < candles[index+offset].high) high = false;
+      if (candle.low >= candles[index-offset].low || candle.low > candles[index+offset].low) low = false;
+    }
+    if (high !== low) extrema.push({index,time:candle.time,kind:high?"high":"low",price:high?candle.high:candle.low});
+  }
+
+  const pivots = [];
+  for (const point of extrema) {
+    const last = pivots.at(-1);
+    if (last?.kind === point.kind) {
+      if (point.kind === "high" ? point.price > last.price : point.price < last.price) pivots[pivots.length-1] = point;
+    } else if (!last || Math.abs(point.price-last.price) >= minimumSwing) {
+      pivots.push(point);
+    }
+  }
+
+  let best = null, bestSize = 0;
+  for (let start=0; start<=pivots.length-6; start+=1) {
+    const points = pivots.slice(start,start+6);
+    const direction = points[0].kind === "low" ? "up" : "down";
+    if (points.some((point,index) => point.kind !== ((index % 2 === 0) === (direction === "up") ? "low" : "high"))) continue;
+
+    const [p0,p1,p2,p3,p4,p5] = points.map(point=>point.price);
+    const wave1 = Math.abs(p1-p0), wave3 = Math.abs(p3-p2), wave5 = Math.abs(p5-p4);
+    const impulse = direction === "up"
+      ? p2 > p0 && p3 > p1 && p4 > p1 && p5 > p3
+      : p2 < p0 && p3 < p1 && p4 < p1 && p5 < p3;
+    if (!impulse || wave3 + minimumSwing*0.05 < Math.min(wave1,wave5)) continue;
+
+    const size = wave1 + wave3 + wave5;
+    const end = points[5].index;
+    if (!best || end > best.end || end === best.end && size > bestSize) {
+      best = {direction,end,points:points.map(({index,time,price})=>({index,time,price}))};
+      bestSize = size;
+    }
+  }
+  return best && {direction:best.direction,points:best.points};
+}
+
 function tile(label, symbol, run, selected) {
   const control = button(label, run, selected);
   if (symbol) {
@@ -91,7 +149,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     catch { /* Keep the preference for this session. */ }
   }
   let selectedDrawing, moving = false;
-  let series, symbol, frame, saved = [], pending, replay, timer, comparison, compareRequest = 0, section;
+  let series, symbol, frame, saved = [], pending, replay, timer, comparison, compareRequest = 0, section, message = "";
   function store() {
     try {
       localStorage.setItem(drawingKey + symbol + ":" + frame, JSON.stringify(saved));
@@ -160,7 +218,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     return Boolean(visible && moving);
   }
   function status() {
-    task.hidden = !pending && !replay;
+    task.hidden = !pending && !replay && !message;
     canvas.classList.toggle("annotating",Boolean(pending));
     get("chart-finish").hidden = pending?.type !== "polyline";
     get("chart-step").hidden = !replay;
@@ -173,6 +231,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
         : name + " · " + (count === Infinity ? pending.points.length + " points · tap Finish" : pending.points.length + "/" + count + " · tap the chart");
     }
     if (replay) noteStatus.textContent = "Replay · " + replay.end + " / " + series.bars.length + " candles";
+    if (message) noteStatus.textContent = message;
   }
   function update() {
     status();
@@ -192,6 +251,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     moving = false;
     showDrawingOptions();
     replay = null;
+    message = "";
     stopTimer();
     update();
   }
@@ -205,6 +265,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
   }
   function replayFromView() {
     pending = null;
+    message = "";
     const {start} = getView();
     replay = {end:Math.min(start+12,series.bars.length-1)};
     dialog.close();
@@ -275,6 +336,37 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       note.placeholder = "Note text";
       note.setAttribute("aria-label","Note text");
       note.maxLength = 50;
+      const automatic = grid();
+      automatic.append(tile("Elliott wave candidate","∿",()=>{
+        const {start,windowSize} = getView();
+        const candidate = findElliottWave(series.bars.slice(start,start+windowSize));
+        if (!candidate) {
+          message = "No valid 5-wave impulse candidate in the visible chart.";
+          dialog.close();
+          update();
+          return;
+        }
+        const color = "#c45bff";
+        const wave = {
+          type:"polyline", points:candidate.points.map(({time,price})=>({time,price})),
+          color, style:"dot", elliott:true
+        };
+        const labels = candidate.points.slice(1).map((point,index)=>({
+          type:"note", points:[{time:point.time,price:point.price}], text:String(index+1),
+          color, elliott:true
+        }));
+        saved = [...saved.filter(drawing=>!drawing.elliott),wave,...labels];
+        options.layers.drawings = true;
+        selectedDrawing = null;
+        moving = false;
+        message = (candidate.direction === "up" ? "Bullish" : "Bearish")
+          + " Elliott wave candidate drawn. A technical-pattern candidate, not a forecast.";
+        store();
+        dialog.close();
+        update();
+      }));
+      body.append(element("h4","Automatic analysis"),automatic,
+        element("p","Finds a possible 1–5 impulse pattern in the visible candles."));
       for (const [heading,ids] of drawGroups) {
         const list = grid();
         for (const id of ids) {
@@ -286,6 +378,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
               return;
             }
             dialog.close();
+            message = "";
             replay = null; stopTimer();
             options.layers.drawings = true;
             pending = {type:id, points:[], text};
