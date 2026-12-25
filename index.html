@@ -18,8 +18,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://mfycpprqyaidoixytdim.supabase.co" crossorigin>
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..850&amp;display=swap">
-<link rel="stylesheet" href="./style.css?v=160">
-<script type="module" src="./journal.js?v=165"></script>
+<link rel="stylesheet" href="./style.css?v=161">
+<script type="module" src="./journal.js?v=166"></script>
 </head>
 <body class="trade-page" data-view="home">
 <main id="account">
@@ -296,6 +296,10 @@
 <summary aria-label="분석선" title="분석선"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 7h6m4 0h8M3 17h10m4 0h4"/><circle cx="11" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg></summary>
 <div id="trend-controls" role="group" aria-label="차트 분석선 표시"></div></details>
 <button id="stock-expand" aria-pressed="false" aria-label="Expand chart">⛶</button></div>
+<div id="chart-test-actions" hidden>
+<button id="chart-elliott-candidates" type="button" aria-haspopup="dialog" aria-controls="chart-tool-dialog">엘리어트 후보 테스트</button>
+<span>보이는 차트에서 5파 후보를 찾아 선택한 패턴을 표시합니다.</span>
+</div>
 <label id="chart-session-picker" hidden>Trading date (ET)<input type="date" id="chart-session-date"></label>
 <dialog id="execution-detail" class="order-sheet" aria-labelledby="execution-title" lang="ko">
 <header class="order-sheet-head"><h3 id="execution-title"></h3><button type="button" class="sheet-icon" id="execution-close" aria-label="체결 내역 닫기">×</button></header>

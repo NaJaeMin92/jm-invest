@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {findElliottWave} from "../chart-tools.js";
+import {findElliottWaves} from "../chart-tools.js";
 
 function candles(anchors) {
   const closes = [];
@@ -14,17 +14,29 @@ function candles(anchors) {
   return closes.map((close,index)=>[index,close,close+.15,close-.15,close,100]);
 }
 
-test("finds the latest valid bullish and bearish five-wave impulses", () => {
-  const up=findElliottWave(candles([110,100,120,110,145,128,150,144]));
-  const down=findElliottWave(candles([210,220,200,210,175,192,170,176]));
-  assert.equal(up?.direction,"up");
-  assert.equal(down?.direction,"down");
-  assert.equal(up?.points.length,6);
-  assert.ok(up.points[0].time < up.points[5].time);
+test("finds bullish and bearish impulse-wave candidates with hard-rule checks", () => {
+  const up=findElliottWaves(candles([110,100,120,110,145,128,150,144]));
+  const down=findElliottWaves(candles([210,220,200,210,175,192,170,176]));
+  assert.ok(up.candidates.some(candidate=>candidate.direction==="up"));
+  assert.ok(down.candidates.some(candidate=>candidate.direction==="down"));
+  assert.ok(up.candidates.every(candidate=>candidate.points.length===6 && candidate.score>=0 && candidate.score<=100));
 });
 
-test("rejects incomplete or Elliott-rule-breaking swings", () => {
-  assert.equal(findElliottWave(candles([110,100,120,98,145,125,150,144])),null);
-  assert.equal(findElliottWave(candles([100,110,102,120,108,130,115])),null);
-  assert.equal(findElliottWave([]),null);
+test("returns all qualifying candidates newest-first so the user can choose", () => {
+  const result=findElliottWaves(candles([120,105,100,140,120,190,155,220,200,250,225,330,280,360,340]));
+  assert.ok(result.candidates.length>=2);
+  assert.deepEqual(result.candidates.map(candidate=>candidate.end),
+    [...result.candidates].map(candidate=>candidate.end).sort((a,b)=>b-a));
+});
+
+test("reports insufficient candles and no valid pattern separately", () => {
+  const short=findElliottWaves(candles([100,110,105]));
+  const invalid=findElliottWaves(candles([110,100,120,98,145,125,150,144]));
+  const shortestThird=findElliottWaves(candles([110,100,120,110,125,121,140,135]));
+  assert.equal(short.insufficientBars,true);
+  assert.deepEqual(short.candidates,[]);
+  assert.equal(invalid.insufficientBars,false);
+  assert.deepEqual(invalid.candidates,[]);
+  assert.deepEqual(shortestThird.candidates,[]);
+  assert.deepEqual(findElliottWaves(null),{candidates:[],pivotCount:0,insufficientBars:true});
 });

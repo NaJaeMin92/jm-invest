@@ -427,6 +427,14 @@ body.instrument-open { overflow:hidden; }
 #stock-frames button,.frame-bar > button { min-height:40px; white-space:nowrap; padding:0 6px; font-weight:600; font-size:14px; }
 #stock-frames [aria-pressed=true] { background:#3889f1; border-radius:6px; min-height:24px; margin-block:7px; }
 .frame-bar > button { font-size:21px; color:#b5bfd5; margin-left:auto; }
+#chart-test-actions:not([hidden]) { display:flex; align-items:center; gap:8px; padding:3px 12px 9px; }
+#chart-test-actions button { min-height:34px; padding:4px 10px; border:1px solid #7350a2; background:#30224b; color:#ecd8ff; font-size:12px; font-weight:650; white-space:nowrap; }
+#chart-test-actions span { color:var(--sub); font-size:11px; }
+.elliott-summary { color:#d5b9ff; font-weight:650; }
+.elliott-candidates { display:grid; gap:8px; }
+.elliott-candidate { display:grid; gap:5px; padding:10px; border:1px solid #3c4d6b; border-radius:10px; background:#142138; }
+.elliott-candidate span,.elliott-candidate small { color:#b7c5db; font-size:12px; }
+.elliott-candidate button { justify-self:start; min-height:34px; padding:4px 10px; border-color:#7350a2; color:#ecd8ff; }
 #stock-detail.expanded :is(.instrument-quote,.quote-time,.instrument-tabs) { display:none; }
 #stock-detail.expanded #chart-area { max-width:900px; margin:auto; }
 
@@ -1306,6 +1314,7 @@ dialog.order-sheet[open] {bottom:var(--nav-space);max-height:calc(100dvh - var(-
 @media(max-width:540px) {
   .instrument-tabs { margin-bottom:2px; }
   .frame-bar :is(#chart-type,#chart-tools,#stock-expand),.frame-bar #trend-menu summary { min-width:29px; width:29px; }
+  #chart-test-actions:not([hidden]) { align-items:flex-start; flex-direction:column; gap:3px; }
 }
 
 @media (max-width:540px) {
