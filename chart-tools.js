@@ -575,7 +575,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       saved = next ? readDrawings() : [];
       get("chart-type").hidden = !series;
       get("chart-tools").hidden = !series;
-      get("chart-elliott-candidates").hidden = !series;
+      get("chart-test-actions").hidden = !series;
       if (dialog.open) dialog.close();
       stopMode();
     },

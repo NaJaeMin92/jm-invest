@@ -14,7 +14,7 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 PENDING = "refs/jm-invest/publish"
 PAGES = "https://najaemin92.github.io/jm-invest/"
-LOCAL = "http://127.0.0.1:8765/"
+LOCAL = os.environ.get("JM_INVEST_LOCAL_URL", "http://127.0.0.1:8765/").rstrip("/") + "/"
 
 
 def git(*args, **kwargs):

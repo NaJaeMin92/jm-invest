@@ -17,6 +17,8 @@ python3 scripts/publish-site.py check-local
 python3 scripts/publish-site.py publish
 ```
 
+If the local app runs on another port, set `JM_INVEST_LOCAL_URL` when checking it, for example `JM_INVEST_LOCAL_URL=http://127.0.0.1:8768/ python3 scripts/publish-site.py check-local`.
+
 배포 명령은 대상 커밋을 기록하고 일반 푸시를 수행합니다. Pages의 HTML, CSS, JavaScript, 공개 자산이 커밋과 일치하면 대기를 해제합니다. 연결이 끊기면 `python3 scripts/publish-site.py retry`로 같은 커밋을 재개할 수 있습니다. 이 Mac의 LaunchAgent가 로그인 세션에서 대기 중인 배포를 재시도합니다.
 
 ## 아이폰 앱에서 직접 주문하기
