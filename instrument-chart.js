@@ -84,6 +84,9 @@ export function drawChart(canvas, chart, frame, start, options) {
   ctx.scale(pixel, pixel);
 
   const shown = bars.slice(start, end);
+  const forecast = options.layers.drawings && options.forecast?.startTime === shown.at(-1)?.[0] &&
+    options.forecast.endTime > shown.at(-1)[0] ? options.forecast : null;
+  const forecastBars = forecast ? Math.max(forecast.plotBars, Math.ceil(shown.length*.32)) : 0;
   const priceBars = options.type === "heikin"
     ? (chart.heikin ??= heikinAshi(bars)).slice(start, end) : shown;
   const lower = options.lower === "none" ? null : study(chart, options.lower);
@@ -101,7 +104,8 @@ export function drawChart(canvas, chart, frame, start, options) {
 
   const priceText = value => value.toFixed(Math.abs(value)<1 ? 4 : 2);
   ctx.font="11px system-ui";
-  const axisWidth=Math.max(45,Math.ceil(ctx.measureText(priceText(shown.reduce((v,b)=>Math.max(v,b[2]),0))).width)+12);
+  const maximumPrice=Math.max(shown.reduce((v,b)=>Math.max(v,b[2]),0),...(forecast?.prices ?? []));
+  const axisWidth=Math.max(45,Math.ceil(ctx.measureText(priceText(maximumPrice)).width)+12);
   const pad = 8, width = w-axisWidth;
   const guideLegend = Object.entries(trendStyles).filter(([key])=>options.trends?.[key])
     .map(([key,style])=>({key,...style,label:key==="support"?"지지선":key==="resistance"?"저항선":style.label}));
@@ -136,11 +140,12 @@ export function drawChart(canvas, chart, frame, start, options) {
   for (const bar of priceBars) { include(bar[2]); include(bar[3]); }
   normalized.forEach(include);
   for (const overlay of overlayLines) overlay.values.forEach(include);
+  for (const value of forecast?.prices ?? []) include(value);
   const logarithmic = options.log && rawLow > 0;
   const units = logarithmic ? Math.log : value => value;
   const margin=rawHigh===rawLow ? (logarithmic ? .005 : Math.max(rawLow*.005,.0001)) : (units(rawHigh)-units(rawLow))*.045;
   const low=units(rawLow)-margin, high=units(rawHigh)+margin, spread=high-low;
-  const step = (width-pad) / Math.max(shown.length, 8);
+  const step = (width-pad) / Math.max(shown.length+forecastBars, 8);
   const x = i => pad + (i + .5) * step;
   const y = price => bottom - (units(price) - low) / spread * (bottom - top);
   const point = (clientX, clientY) => {
@@ -420,6 +425,11 @@ export function drawChart(canvas, chart, frame, start, options) {
   let drawingAt;
   if (options.layers.drawings && options.drawings.length) {
     const xAt = time => {
+      const lastVisible=shown.at(-1)[0];
+      if (forecast && time>lastVisible) {
+        const progress=Math.max(0,Math.min(1,(time-lastVisible)/(forecast.endTime-lastVisible)));
+        return x(shown.length-1+progress*forecastBars);
+      }
       let low = 0, high = bars.length - 1;
       while (low < high) {
         const middle = (low + high) >> 1;
@@ -428,7 +438,7 @@ export function drawChart(canvas, chart, frame, start, options) {
       }
       return x(low-start);
     };
-    drawingAt = renderAnnotations(ctx, options.drawings, { width,top,bottom,xAt,y }, options.selectedDrawing);
+    drawingAt = renderAnnotations(ctx, options.drawings.filter(mark=>!mark.forecast || forecast), { width,top,bottom,xAt,y }, options.selectedDrawing);
   }
   let barIndex;
   return {

@@ -1,11 +1,11 @@
 import {savedTime} from "./assets/device-cache.js?v=162";
 import {trendStyles} from "./assets/chart-trends.js?v=82";
-import {prepareChart, drawChart, isIntraday, visibleBars} from "./instrument-chart.js?v=144";
+import {prepareChart, drawChart, isIntraday, visibleBars} from "./instrument-chart.js?v=146";
 import {setupStockTrades} from "./assets/stock-trades.js?v=162";
 import {setupExecutionFlags} from "./chart-executions.js?v=143";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
 
-import {setupChartTools} from "./chart-tools.js?v=79";
+import {setupChartTools} from "./chart-tools.js?v=83";
 import {orderKinds, needsPrice, populateKinds} from "./orders.js?v=83";
 
 const get = id => document.getElementById(id);
@@ -573,6 +573,14 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
   let geometry;
   const tools = setupChartTools({
     redraw:draw, moveTo, getView:()=>({start,windowSize}), alternatives:[...savedQuotes],
+    getElliottFrames() {
+      if (!quote?.daily?.length) return null;
+      return Object.fromEntries(["day","week","month"].map(interval=>
+        [interval,prepareChart(quote.daily,interval).bars]));
+    },
+    selectElliottFrame(interval) {
+      return setFrame(interval);
+    },
     async loadComparison(symbol, interval) {
       const data = await publicQuote(symbol);
       if (!data) return null;
@@ -717,7 +725,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
 
   area.addEventListener("pointerdown", event => {
     clearInspector();
-    if (!chart || event.button !== 0 || event.target.closest("#drawing-actions")) return;
+    if (!chart || event.button !== 0 || event.target.closest("#drawing-actions,#chart-test-actions")) return;
     const flag = event.target.closest(".execution-flag");
     if (flag && event.pointerType !== "touch") return;
     if (event.pointerType === "touch" && !tools.activeDrawing() && !tools.drawingOptions()) {

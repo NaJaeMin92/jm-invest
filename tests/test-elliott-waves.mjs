@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {findElliottWaves} from "../chart-tools.js";
+import {
+  findElliottScenarios,
+  findElliottScenariosByFrame,
+  findElliottWaves,
+  findElliottWavesByFrame
+} from "../chart-tools.js";
 
 function candles(anchors) {
   const closes = [];
@@ -12,6 +17,11 @@ function candles(anchors) {
   }
   closes.push(anchors.at(-1));
   return closes.map((close,index)=>[index,close,close+.15,close-.15,close,100]);
+}
+
+function addTail(bars,closes) {
+  return [...bars,...closes.map((close,index)=>
+    [bars.at(-1)[0]+index+1,close,close+.15,close-.15,close,100])];
 }
 
 test("finds bullish and bearish impulse-wave candidates with hard-rule checks", () => {
@@ -39,4 +49,68 @@ test("reports insufficient candles and no valid pattern separately", () => {
   assert.deepEqual(invalid.candidates,[]);
   assert.deepEqual(shortestThird.candidates,[]);
   assert.deepEqual(findElliottWaves(null),{candidates:[],pivotCount:0,insufficientBars:true});
+});
+
+test("reports separate candidate counts and candle totals for daily, weekly, and monthly bars", () => {
+  const history=candles([110,100,120,110,145,128,150,144]);
+  const results=findElliottWavesByFrame({
+    day:history,
+    week:history.slice(0,24),
+    month:history.slice(0,16)
+  });
+  assert.equal(results.day.barCount,history.length);
+  assert.ok(results.day.candidates.length>0);
+  assert.equal(results.week.barCount,24);
+  assert.equal(results.week.candidates.length,findElliottWaves(history.slice(0,24)).candidates.length);
+  assert.equal(results.month.barCount,16);
+  assert.equal(results.month.insufficientBars,true);
+});
+
+test("projects the next wave from the latest candle for active wave two through five", () => {
+  const cases=[
+    {anchors:[110,100,120],tail:[118,116,114,112,110,108,107,106,105,104,103,102],active:2,next:3},
+    {anchors:[110,100,120,110,130],tail:[131,132],active:3,next:4},
+    {anchors:[110,100,120,110,150],tail:[149,148,147,146,145],active:4,next:5},
+    {anchors:[110,100,120,110,150,130],tail:[132,134,136,138,140],active:5,next:5}
+  ];
+  for (const {anchors,tail,active,next} of cases) {
+    const bars=addTail(candles(anchors),tail);
+    const latest=bars.at(-1);
+    const result=findElliottScenarios(bars);
+    assert.equal(result.scenarios.length,3);
+    const [scenario]=result.scenarios;
+    assert.equal(scenario.activeWave,active);
+    assert.equal(scenario.nextWave,next);
+    assert.equal(scenario.points[0].time,latest[0]);
+    assert.equal(scenario.points[0].price,latest[4]);
+    assert.ok(scenario.points.at(-1).time>latest[0]);
+    assert.ok(scenario.target.low<scenario.target.high);
+  }
+});
+
+test("does not keep an invalidated live-wave scenario and reports timeframe scenario counts", () => {
+  const invalidated=addTail(candles([110,100,120]),[118,116,114,112,110,108,106,104,102,100,98,96]);
+  assert.deepEqual(findElliottScenarios(invalidated).scenarios,[]);
+  const daily=addTail(candles([110,100,120]),[118,116,114,112,110,108,107,106,105,104,103,102]);
+  const weekly=addTail(candles([110,100,120,110,130]),[131,132]);
+  const monthly=addTail(candles([110,100,120,110,150]),[149,148,147,146,145]);
+  const results=findElliottScenariosByFrame({day:daily,week:weekly,month:monthly});
+  assert.equal(results.day.scenarios.length,3);
+  assert.equal(results.week.scenarios[0].nextWave,4);
+  assert.equal(results.month.scenarios[0].nextWave,5);
+});
+
+test("bearish projections have distinct targets and share the last close",()=>{
+  const bars=addTail(candles([190,200,180,190,150]),[151,152,153,154,155]);
+  const {scenarios}=findElliottScenarios(bars);
+  assert.deepEqual(scenarios.map(s=>s.name),["기준","단축","확장"]);
+  assert.equal(new Set(scenarios.map(s=>s.target.center)).size,3);
+  for (const s of scenarios) {
+    assert.equal(s.direction,"down");
+    assert.equal(s.activeWave,4);
+    assert.deepEqual(s.points[0],{time:bars.at(-1)[0],price:155});
+    assert.ok(s.points[1].price<s.invalidation && s.points[1].price>155);
+    assert.ok(s.target.center<150);
+    assert.ok(s.points[1].time<s.target.time);
+  }
 });

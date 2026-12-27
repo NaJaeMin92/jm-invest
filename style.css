@@ -430,6 +430,12 @@ body.instrument-open { overflow:hidden; }
 #chart-test-actions:not([hidden]) { position:absolute; z-index:3; top:44px; left:8px; }
 #chart-test-actions button { min-height:32px; padding:4px 9px; border:1px solid #7350a2; border-radius:9px; background:#30224bf2; color:#ecd8ff; box-shadow:0 3px 10px #050b1680; font-size:12px; font-weight:650; white-space:nowrap; }
 .elliott-summary { color:#d5b9ff; font-weight:650; }
+.elliott-timeframes { display:grid; gap:10px; }
+.elliott-timeframe { display:grid; gap:7px; padding:10px; border:1px solid #3c4d6b; border-radius:10px; background:#142138; }
+.elliott-timeframe h4,.elliott-timeframe p { margin:0; }
+.elliott-timeframe h4 { color:#d5b9ff; }
+.elliott-scenario { display:grid; gap:5px; padding:9px; border:1px solid #47708b; border-radius:9px; background:#102638; }
+.elliott-scenario span,.elliott-scenario small { color:#b7c5db; font-size:12px; }
 .elliott-candidates { display:grid; gap:8px; }
 .elliott-candidate { display:grid; gap:5px; padding:10px; border:1px solid #3c4d6b; border-radius:10px; background:#142138; }
 .elliott-candidate span,.elliott-candidate small { color:#b7c5db; font-size:12px; }
