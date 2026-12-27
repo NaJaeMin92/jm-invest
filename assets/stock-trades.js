@@ -35,7 +35,14 @@ export function setupStockTrades({loadExecutions,canLoadChart,readSnapshot,write
   const panel=get("stock-trades"), list=get("stock-trades-list"), status=get("stock-trades-status");
   const chart=get("chart-panel"), chartButton=get("stock-chart-view"), tradesButton=get("stock-trades-view");
   const more=get("stock-trades-more");
+  const source=get("stock-trades-source");
   let symbol, cursor, request, loaded;
+  function latest() {
+    cursor=Date.parse(easternDay.format(new Date()))+dayMs;
+    loaded=false;
+    list.replaceChildren();
+    source.textContent="미국 동부시간";
+  }
 
   function show(trades) {
     chart.hidden=trades;
@@ -61,7 +68,7 @@ export function setupStockTrades({loadExecutions,canLoadChart,readSnapshot,write
     try {
       const cachedPages=(await readSnapshot(symbol,"trades")) ?? [];
       if(request!==controller) return;
-      let payload, savedAt;
+      let payload, savedAt, failure;
       try {
         payload=await loadExecutions(symbol,isoDay(start),isoDay(end),controller.signal,false,true);
         if(request!==controller) return;
@@ -74,6 +81,7 @@ export function setupStockTrades({loadExecutions,canLoadChart,readSnapshot,write
           void writeSnapshot(symbol,"trades",[page,...older].sort((a,b)=>b.end-a.end).slice(0,12));
         }
       } catch(error) {
+        failure=error;
         const cached=loaded ? cachedPages.find(p=>p.start<=end && p.end>=end) : cachedPages[0];
         if (!cached) throw error;
         ({start,end,payload,at:savedAt}=cached);
@@ -82,6 +90,8 @@ export function setupStockTrades({loadExecutions,canLoadChart,readSnapshot,write
       const cutoff=isoDay(cursor);
       if(request!==controller) return;
       if(!Array.isArray(records)) throw Error("조회 결과를 읽을 수 없습니다.");
+      if (!loaded) source.textContent=failure?"저장 내역 · "+(savedTime(savedAt)||"시각 미상"):
+        "키움 조회 · "+savedTime(Date.now());
       const byDay = new Map();
       for (const record of records.slice().sort((a,b)=>(b.time??0)-(a.time??0))) {
         if (record.day>cutoff) continue;
@@ -98,7 +108,7 @@ export function setupStockTrades({loadExecutions,canLoadChart,readSnapshot,write
           const price=document.createElement("strong"), quantity=document.createElement("small");
           side.dataset.side=record.side;
           side.textContent=record.side==="buy"?"매수":"매도";
-          date.textContent=record.day+(Number.isFinite(record.time)?" · "+easternTime.format(record.time*1000):"");
+          date.textContent=record.day+(Number.isFinite(record.time)?" · "+easternTime.format(record.time*1000)+" ET":"");
           price.textContent=dollars.format(record.price);
           quantity.textContent=shares.format(record.quantity)+"주";
           trade.append(side,date);
@@ -109,13 +119,14 @@ export function setupStockTrades({loadExecutions,canLoadChart,readSnapshot,write
       }
       cursor=start-dayMs;
       loaded=true;
-      status.textContent=savedAt ? "저장 내역 · "+savedTime(savedAt)
+      status.textContent=failure ? "최신 조회 실패 · 저장 내역 표시"
         : realized == null && records.some(row=>row.side==="sell")
         ? "키움 실현손익을 불러오지 못했습니다."
         : days.length?"":isoDay(start)+" ~ "+isoDay(end)+" 체결 내역 없음";
       more.textContent="이전 30일 보기";
-    } catch {
+    } catch (error) {
       if(request!==controller) return;
+      if (!loaded) source.textContent=error.message==="계좌 로그인 확인 필요"?error.message:"최신 조회 실패";
       status.textContent="체결 내역을 불러오지 못했습니다.";
       more.textContent="다시 시도";
     } finally {
@@ -134,7 +145,7 @@ export function setupStockTrades({loadExecutions,canLoadChart,readSnapshot,write
     if(!panel.hidden) return;
     onShowTrades();
     show(true);
-    if(!loaded) load();
+    if(!request) {latest();load();}
   };
   more.onclick=()=>canLoadChart()?load():onSignIn();
 
@@ -144,9 +155,7 @@ export function setupStockTrades({loadExecutions,canLoadChart,readSnapshot,write
       request?.abort();
       request=undefined;
       symbol=next;
-      cursor=Date.parse(easternDay.format(new Date()))+dayMs;
-      loaded=false;
-      list.replaceChildren();
+      latest();
       status.textContent="";
       more.hidden=true;
       get("stock-trades-title").textContent=next?next+" 체결":"";

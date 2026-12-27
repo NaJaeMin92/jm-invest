@@ -4,7 +4,7 @@ import {setupLab} from "./assets/lab.js?v=164";
 import {setupStrategy,readStrategy,strategyPrefix,libraryDetails} from "./assets/strategy-editor.js?v=114";
 import {setupWatchEditor} from "./watch-editor.js?v=146";
 import {setupOrders} from "./orders.js?v=83";
-import { setupInstrument, sparkline } from "./instrument.js?v=204";
+import { setupInstrument, sparkline } from "./instrument.js?v=205";
 import {loadWatchSentiment} from "./market-panels.js?v=104";
 import {usMarketSession} from "./watch-quotes.js?v=64";
 
@@ -983,7 +983,7 @@ async function loadExecutions(symbol, from, to, signal, grouped = false, realize
     if (grouped) endpoint.searchParams.set("grouped","1");
     if (realized) endpoint.searchParams.set("realized","1");
     const response = await fetch(endpoint,{headers:quoteReadHeaders(endpoint),cache:"no-store",signal});
-    if (!response.ok) throw new Error("체결 내역을 불러오지 못했습니다.");
+    if (!response.ok) throw new Error(response.status===401?"계좌 로그인 확인 필요":"체결 조회 실패 ("+response.status+")");
     const payload = await response.json();
     return realized ? payload : payload.executions;
 }

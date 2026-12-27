@@ -1765,3 +1765,6 @@ a.position-identity { color:inherit; text-decoration:none; }
 .elliott-timeframes b.wave-action[data-action$="구간"] {color:#ffe478}
 .elliott-timeframes b.wave-action[data-action="재분석"] {color:#ff838a}
 .elliott-timeframes b.wave-action:is([data-action="추격주의"],[data-action="판단 보류"]) {color:#c1ccde}
+#stock-frames button {touch-action:manipulation}
+#wave-picker button.wave-match,#chart-tool-body .wave-options button.wave-match,#chart-tool-body .wave-choice.wave-match {border-color:#edbf66;box-shadow:inset 0 0 0 1px #edbf66}
+#wave-picker .wave-peer,.wave-options .wave-peer {grid-column:1/-1;color:#f3cf86;font-size:10px;text-align:left}

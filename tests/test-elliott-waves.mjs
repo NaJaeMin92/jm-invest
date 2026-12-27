@@ -324,3 +324,13 @@ test("action ranges use observed extremes and reject broken pivots",()=>{
   route.anchors[0].price=119;
   assert.equal(waveActionRange(route,bars),null);
 });
+
+test("cross-frame matches require common pivots, timing, phase and target",async()=>{
+  const {matchingWaves}=await import("../chart-tools.js");
+  const base={direction:"up",activeWave:2,anchors:[{time:1,price:100},{time:86401,price:150}],points:[{price:140},{price:130}]};
+  const other={...base,anchors:[{time:3601,price:100.1},base.anchors[1]]};
+  assert.ok(matchingWaves(base,other,1));
+  for (const changes of [{direction:"down"},{activeWave:4},{anchors:[{time:200000,price:100},base.anchors[1]]},
+    {anchors:[{time:1,price:105},base.anchors[1]]},{points:[{price:140},{price:125}]}])
+    assert.equal(matchingWaves(base,{...other,...changes},1),false);
+});

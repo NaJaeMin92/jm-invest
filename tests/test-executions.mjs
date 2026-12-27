@@ -28,3 +28,11 @@ test("same-candle executions keep both sides and all reported amounts", () => {
   const result = groups("day",["2026-11-23"],[fill,another,sale]);
   assert.deepEqual(result.map(group=>group.records), [[fill,another],[sale]]);
 });
+
+test("4H shows premarket and after-hours sells only on the broker trading day",()=>{
+  const bars=["2026-11-23T14:30Z","2026-11-23T18:30Z"];
+  const sells=["2026-11-23T13:15Z","2026-11-23T22:00Z"].map(t=>({...fill,side:"sell",time:timestamp(t)}));
+  const result=groups("fourHour",bars,[fill,...sells,{...sells[1],day:"2026-11-24"}]);
+  assert.deepEqual(result.map(g=>[g.index,g.side,g.records.length,g.records[0].sessionOnly]),
+    [[0,"buy",1,undefined],[0,"sell",1,true],[1,"sell",1,true]]);
+});

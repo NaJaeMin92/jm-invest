@@ -56,14 +56,33 @@ export function executionGroups(view, records) {
   if (!duration) {
     for (let i = start; i <= end; i++) indices.set(period(Math.floor(bars[i][0] / 86400), frame), i);
   }
+  const sessions = new Map();
+  if (frame==="fourHour") {
+    for (let i=start;i<=end;i++) {
+      const stamp=bars[i][0]*1000;
+      const day=nyDate.format(stamp);
+      if (!sessions.has(day)) sessions.set(day,{});
+      sessions.get(day)[Number(sessionHour.format(stamp))<13?"open":"close"]=i;
+    }
+  }
   for (const record of records) {
-    const index = duration ? intradayIndex(bars,start,end,record.time,duration) : indices.get(period(Date.parse(record.day) / dayMs,frame));
+    let index = duration ? intradayIndex(bars,start,end,record.time,duration) : indices.get(period(Date.parse(record.day) / dayMs,frame));
+    let sessionOnly=false;
+    if (frame==="fourHour" && (index<0 || Number(sessionHour.format(record.time*1000))>=16)) {
+      // Extended-hours fills have no regular candle. Use only the matching broker session.
+      const day=sessions.get(record.day);
+      if (!day) continue;
+      if (!Number.isFinite(record.time)) index=day.close??day.open;
+      else if (day.open!=null && record.time<bars[day.open][0]) index=day.open;
+      else if (day.close!=null && record.time>=bars[day.close][0]+9000) index=day.close;
+      else continue;
+      sessionOnly=true;
+    }
     if (index == null || index < 0) continue;
-    if (frame==="fourHour" && Number(sessionHour.format(record.time*1000))>=16) continue;
     const key = index + "/" + record.side;
     if (!groups.has(key)) groups.set(key,{index,side:record.side,records:[]});
     const group = groups.get(key);
-    group.records.push(record);
+    group.records.push(sessionOnly?{...record,sessionOnly}:record);
   }
   return [...groups.values()];
 }
@@ -88,6 +107,7 @@ export function setupExecutionFlags(load) {
       side.textContent = record.side === "buy" ? "Buy" : "Sell";
       value.textContent = shares.format(record.quantity) + "주 · " + dollars.format(record.price);
       when.textContent = record.time == null ? record.day + " 거래일" : nyTime.format(record.time * 1000) + " ET";
+      if (record.sessionOnly) when.textContent+=" · 거래일 기준";
       when.dateTime = record.time == null ? record.day : new Date(record.time * 1000).toISOString();
       li.append(side,value,when);
       return li;
@@ -119,6 +139,7 @@ export function setupExecutionFlags(load) {
         const sides=["buy","sell"].filter(side=>cluster[side]>0);
         cluster.side=sides.length===2 ? "both" : sides[0];
         cluster.label=sides.map(side=>(side==="buy" ? "B " : "S ")+shares.format(cluster[side])+"주").join(" / ");
+        if (cluster.records.some(record=>record.sessionOnly)) cluster.label+="*";
         cluster.halfWidth=Math.max(11,Math.ceil(measure.measureText(cluster.label).width/2)+6);
         cluster.x=Math.max(cluster.halfWidth,Math.min(p.width-cluster.halfWidth,cluster.anchor));
         const index=clusters.findLastIndex(c=>Math.abs(c.x-cluster.x)<c.halfWidth+cluster.halfWidth+2 && Math.abs(c.y-cluster.y)<24);

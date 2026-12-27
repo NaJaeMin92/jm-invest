@@ -506,6 +506,16 @@ function correctionCount(bars,completed) {
 }
 
 const viewKeys=elliottFrames.map(([key])=>key);
+export function matchingWaves(a,b,days) {
+  const near=(x,y,limit)=>Math.abs(x-y)<=Math.max(x,y)*limit;
+  return a.direction===b.direction && a.activeWave===b.activeWave &&
+    a.anchors.length===b.anchors.length && a.anchors.length>=2 &&
+    a.anchors.every((p,i)=>Math.abs(p.time-b.anchors[i].time)<=days*86400 &&
+      near(p.price,b.anchors[i].price,.005)) &&
+    Math.sign(a.points[1].price-a.points[0].price)===Math.sign(b.points[1].price-b.points[0].price) &&
+    near(a.points[1].price,b.points[1].price,.01);
+}
+
 export function waveOptions(frames) {
   const pools={};
   for (const key of viewKeys) {
@@ -527,6 +537,17 @@ export function waveOptions(frames) {
     }
     pools[key]=[...choices.values()];
   }
+  const days={fourHour:1,day:1,week:7,month:31};
+  for (const key of viewKeys) for (const candidate of pools[key]) {
+    candidate.matches=[];
+    for (const [other,label] of elliottFrames) {
+      if (key===other) continue;
+      pools[other].forEach((peer,i)=>{
+        if (matchingWaves(candidate.scenarios[0],peer.scenarios[0],Math.max(days[key],days[other])))
+          candidate.matches.push(label+" "+(i+1)+"번");
+      });
+    }
+  }
   return pools;
 }
 
@@ -534,11 +555,11 @@ export function waveOptions(frames) {
 export function allWaveMarks(pool,completed) {
   const colors=["#53d8ff","#ffb65e","#6ce1aa","#ff8d9c","#beabff","#f4db67","#68a2ff","#fb88dc","#bcdf87","#e59360"];
   const endTime=Math.max(...pool.flatMap(c=>c.scenarios.map(r=>r.points.at(-1).time)));
-  const marks=pool.flatMap(({scenarios},index)=>{
+  const marks=pool.flatMap(({scenarios,matches},index)=>{
     const base=scenarios[0],color=colors[index%colors.length];
     const forecast={anchors:[...base.anchors,base.points[0]],startTime:base.points[0].time,endTime,color};
     return scenarios.map(({points,name},i)=>({
-      type:"polyline",points,name,elliott:true,detail:true,forecast,candidate:index,
+      type:"polyline",points,name,elliott:true,detail:true,forecast,candidate:index,matches,
       waveLabel:i?null:(index+1)+"번 "+base.activeWave+"파"+(legUp(base)?"↑":"↓"),
       color:i?color+"88":color,style:i?"dot":"dash",showTransitions:!index && !i
     }));
@@ -1015,6 +1036,18 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
   function activeMarks(key) {
     return allWaves?.[key] && selectedWaveMarks(allWaves[key],selections.get(key));
   }
+  function highlightMatch(control,matches,caption=false) {
+    if (!matches?.length) return;
+    const text="◆ "+matches.join(" · ");
+    control.classList.add("wave-match");
+    control.title=[control.title,"일치 "+matches.join(" · ")].filter(Boolean).join(" · ");
+    control.setAttribute("aria-description",control.title);
+    if (caption) {
+      const note=element("small",text);
+      note.className="wave-peer";
+      control.append(note);
+    }
+  }
   function renderPicker() {
     picker.replaceChildren();
     const choices=allWaves?.[frame]?.filter(m=>m.waveLabel)??[];
@@ -1038,6 +1071,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
       },selected.has(id));
       control.title="시작 $"+(mark.forecast?.anchors??mark.points)[0].price.toFixed(2);
       control.append(element("small",control.title));
+      highlightMatch(control,mark.matches,true);
       control.style.setProperty("--wave",mark.color);
       picker.append(control);
     }
@@ -1334,6 +1368,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
       const route=currentScenario.scenarios[0];
       const control=button("",()=>select(interval));
       control.className="wave-choice";
+      highlightMatch(control,currentScenario.matches);
       control.setAttribute("aria-controls",panel.id);
       control.append(element("span",label+(pools[interval].length>1?" · "+(selection[interval]+1)+"번":"")));
       if (route) {
@@ -1385,6 +1420,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
           origin.className="wave-origin";
           const zone=waveActionRange(r,frames[interval]);
           choice.append(name,actionLabel(r,frames[interval],zone),origin,rangeLabel(zone));
+          highlightMatch(choice,candidate.matches,true);
           list.append(choice);
         });
         panel.append(list);
@@ -1406,6 +1442,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     help.append(element("summary","차트 읽는 법과 후보 선정 기준"),
       element("p","4시간봉은 미국 동부 시간 09:30과 13:30에 시작합니다. 마지막 구간은 정규장 마감까지만 포함하며 진행 중인 봉도 반영합니다."),
       element("p","화살표는 현재 파동 방향, 민트색 점은 현재가, 점선은 예상 경로입니다. 각 미니 차트는 독립적인 가격축을 사용합니다."),
+      element("p","금색 테두리와 ◆는 다른 시간대에서 추세와 진행 파동, 예상 방향이 같고 각 전환점이 큰 봉 한 개 이내, 가격 차이 0.5% 이내이며 첫 예상가 차이가 1% 이내인 후보입니다. 일치 여부는 예측 확률을 뜻하지 않습니다."),
       element("p","상승 예상은 매수, 하락 예상은 매도 관점입니다. 구간 도달 전에는 대기, 진입하면 매수구간·매도구간입니다. 구간 안에서 매수 관점은 직전 봉 종가보다 오르면 매수, 매도 관점은 내리면 매도로 표시합니다. 진입 후 예상 방향으로 벗어나면 추격주의, 반대쪽 경계를 넘으면 재분석입니다."),
       element("p","매수·매도 참고 구간은 마지막 전환점 이후 고점(매수) 또는 저점(매도)까지 움직인 폭의 38.2~61.8% 되돌림입니다. 구간 위·아래·내는 현재가 위치입니다. 전환점이 깨지거나 가격 이력이 부족하면 구간 산출을 보류합니다."),
       element("p","저장 시세나 진행 중인 봉도 반영합니다. 단순 규칙에 따른 참고 표시로, 수익률을 검증한 매매 전략이 아닙니다."),

@@ -2,11 +2,11 @@ import {pairedClose,conversion,matchedCloses} from "./assets/soxl.js?v=1";
 import {savedTime} from "./assets/device-cache.js?v=162";
 import {trendStyles,historicalDiagonals,horizontalLevels} from "./assets/chart-trends.js?v=117";
 import {aggregate, mergeHourly, prepareChart, drawChart, isIntraday, visibleBars, initialWindow, elliottViewport} from "./instrument-chart.js?v=165";
-import {setupStockTrades} from "./assets/stock-trades.js?v=162";
-import {setupExecutionFlags} from "./chart-executions.js?v=144";
+import {setupStockTrades} from "./assets/stock-trades.js?v=163";
+import {setupExecutionFlags} from "./chart-executions.js?v=145";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
 
-import {setupChartTools} from "./chart-tools.js?v=109";
+import {setupChartTools} from "./chart-tools.js?v=110";
 import {orderKinds, needsPrice, populateKinds} from "./orders.js?v=83";
 
 const get = id => document.getElementById(id);
@@ -78,10 +78,11 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
   const executions = setupExecutionFlags(async (symbol,from,to,signal,grouped)=>{
     const key="flags/"+[from,to,grouped].join("/");
     let failure;
-    if (!quote?.cachedAt || symbol!==current) {
+    if (canLoadChart()) {
       try {
         const records=await loadExecutions(symbol,from,to,signal,grouped);
-        if (!signal.aborted && Array.isArray(records)) void writeSnapshot(symbol,key,records);
+        if (!Array.isArray(records)) throw Error("체결 응답 형식 오류");
+        if (!signal.aborted) void writeSnapshot(symbol,key,records);
         return records;
       } catch(error) {
         if (signal.aborted) throw error;
@@ -106,7 +107,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
   const stockTrades = setupStockTrades({
     loadExecutions, canLoadChart, readSnapshot, writeSnapshot,
     onSignIn:()=>{const symbol=current;back(()=>signIn(symbol));},
-    onShowChart:()=>draw(),
+    onShowChart:()=>{executions.reset();draw();},
     onShowTrades:()=>{if(dialog.classList.contains("expanded"))setExpanded(false);dialog.scrollTop=0;}
   });
   const fullHistory = new Map();
@@ -1409,7 +1410,10 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
       if (menu.open && !menu.contains(e.target)) menu.open=false;
     }
   });
-  get("stock-frames").onclick=e=>{if(e.target.dataset.frame)setFrame(e.target.dataset.frame);};
+  get("stock-frames").onclick=e=>{
+    const item=e.target.closest("button[data-frame]");
+    if (item) setFrame(item.dataset.frame);
+  };
   function setExpanded(expanded) {
     dialog.classList.toggle("expanded",expanded);
     get("stock-expand").setAttribute("aria-pressed",String(expanded));
