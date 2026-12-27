@@ -223,7 +223,7 @@ export function findElliottScenarios(bars,parents=[]) {
     const now=current.close;
     const scenarios=[];
     for (const [name,ratio,color] of [
-      ["기준",1,"#61d6ff"],["단축",.618,"#ffbf69"],["확장",1.618,"#cd99ff"]
+      ["기준",1,"#61d6ff"],["단축",.618,"#ffbf69"],["확장",1.618,"#ff8796"]
     ]) {
       let turn, end;
       if (activeWave===3) {
@@ -867,31 +867,39 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     const title=element("strong",`${direction} 추세 · ${scenario.activeWave}파 ${scenario.activeWave%2?"진행":"조정"} 중 · 5파 종료까지 예상`);
     const basis=element("span",`${waveTime(scenario.points[0].time)} ET · 종가 $${scenario.points[0].price.toFixed(2)} · 무효화 $${scenario.invalidation.toFixed(2)}`);
     const first=bars.findIndex(b=>b[0]===scenario.anchors[0].time);
-    const past=bars.slice(Math.max(0,Math.min(first-2,bars.length-30)));
+    const past=bars.slice(Math.max(0,Math.min(first-3,bars.length-15)));
     const history=past.map(b=>b[4]);
-    const anchors=scenario.anchors.map(p=>({...p,x:5+185*past.findIndex(b=>b[0]===p.time)/(past.length-1)}));
+    const anchors=scenario.anchors.map(p=>({...p,x:12+168*past.findIndex(b=>b[0]===p.time)/(past.length-1)}));
     const bands=study({bars,closes:bars.map(b=>b[4]),studies:new Map()},"BOLL").lines
       .map(line=>line.values.slice(-history.length));
     const values=[...history,...anchors.map(p=>p.price),...bands.flat().filter(Number.isFinite),...routes.flatMap(r=>r.points.map(p=>p.price))];
     const min=Math.min(...values),max=Math.max(...values);
-    const y=price=>116-104*(price-min)/(max-min||1);
+    const y=price=>126-105*(price-min)/(max-min||1);
     const preview=element("div","");
     const start=scenario.points[0].time;
-    const x=time=>190+160*(time-start)/(scenario.target.time-start);
-    preview.innerHTML=`<svg viewBox="0 0 360 132" width="100%" role="img" aria-label="최근 종가와 현재부터의 예상 경로">
-      <rect x="190" width="170" height="124" fill="#ffffff08"/>
-      <path d="M190 0V124" stroke="#8296ad" stroke-dasharray="3 4"/>
-      ${bands.map(line=>`<polyline fill="none" stroke="#8587ff" stroke-width="1.2" points="${line.map((v,i)=>v==null?"":[5+185*i/(history.length-1),y(v)]).join(" ")}"/>`).join("")}
-      <polyline fill="none" stroke="#bdd0e4" stroke-width="2" points="${history.map((v,i)=>[5+185*i/(history.length-1),y(v)]).join(" ")}"/>
-      <polyline fill="none" stroke="#d3a1ff" stroke-width="2" points="${anchors.map(p=>[p.x,y(p.price)]).join(" ")} 190,${y(scenario.points[0].price)}"/>
-      ${anchors.map((p,i)=>`<text x="${p.x}" y="${Math.max(10,Math.min(123,y(p.price)+(p.price>(anchors[i-1]??anchors[1]).price?-6:12)))}" fill="#d3a1ff" font-size="10" stroke="#102638" stroke-width="3" paint-order="stroke">${i||"시작"}</text>`).join("")}
-      ${routes.map(r=>`<polyline fill="none" stroke="${r.color}" stroke-width="2" stroke-dasharray="5 3" points="${r.points.map(p=>[x(p.time),y(p.price)]).join(" ")}"/>`).join("")}
-      ${scenario.points.slice(1).map((p,i)=>`<circle cx="${x(p.time)}" cy="${y(p.price)}" r="3" fill="${scenario.color}"/><text x="${Math.min(342,x(p.time))}" y="${Math.max(10,Math.min(123,y(p.price)+(p.price>scenario.points[i].price?-6:13)))}" text-anchor="middle" font-size="10" fill="${scenario.color}" stroke="#102638" stroke-width="3" paint-order="stroke">${p.wave===5?"5끝":p.wave+"→"+(p.wave+1)}</text>`).join("")}
-      <text x="190" y="131" text-anchor="middle" fill="#bdd0e4" font-size="10">현재</text></svg>`;
+    const x=time=>180+166*(time-start)/(scenario.target.time-start);
+    const pastLine=values=>values.flatMap((v,i)=>Number.isFinite(v)?[[12+168*i/(history.length-1),y(v)]]:[]);
+    const band=[...pastLine(bands[0]),...pastLine(bands[2]).reverse()];
+    const nowY=y(scenario.points[0].price);
+    preview.innerHTML=`<svg viewBox="0 0 360 151" width="100%" role="img" aria-label="회색 종가와 볼린저밴드, 민트색 파동과 점선 예상 경로" stroke-linecap="round" stroke-linejoin="round" font-family="system-ui">
+      <rect width="360" height="151" rx="10" fill="#0d1929"/>
+      <path d="M10 32H350 M10 74H350 M10 116H350" stroke="#1d2c3e" stroke-width=".8"/>
+      <polygon fill="#7398b6" fill-opacity=".12" points="${band.join(" ")}"/>
+      <polyline fill="none" stroke="#64859d" stroke-opacity=".55" stroke-width=".9" stroke-dasharray="2 4" points="${pastLine(bands[1]).join(" ")}"/>
+      <polyline fill="none" stroke="#8ba1b7" stroke-width="1.25" points="${pastLine(history).join(" ")}"/>
+      <path d="M180 9V131" stroke="#50677a" stroke-dasharray="2 4"/>
+      <polyline fill="none" stroke="#62dabb" stroke-width="2.25" points="${anchors.map(p=>[p.x,y(p.price)]).join(" ")} 180,${nowY}"/>
+      ${anchors.map((p,i)=>`<circle cx="${p.x}" cy="${y(p.price)}" r="2.7" stroke="#62dabb" stroke-width="1.6" fill="#0d1929"/>
+        <text x="${p.x}" y="${y(p.price)+(p.price>(anchors[i-1]??anchors[1]).price?-8:14)}" text-anchor="middle" fill="#84e5ca" font-size="11" font-weight="600" stroke="#0d1929" stroke-width="3" paint-order="stroke">${i}</text>`).join("")}
+      ${[...routes].reverse().map(r=>`<polyline fill="none" stroke="${r.color}" opacity="${r===scenario?1:.82}" stroke-width="${r===scenario?2.2:1.5}" stroke-dasharray="${r===scenario?"5 4":"3 4"}" points="${r.points.map(p=>[x(p.time),y(p.price)]).join(" ")}"/>`).join("")}
+      ${scenario.points.slice(1).map((p,i)=>`<circle cx="${x(p.time)}" cy="${y(p.price)}" r="3" stroke="#0d1929" fill="${scenario.color}"/><text x="${Math.min(341,x(p.time))}" y="${y(p.price)+(p.price>scenario.points[i].price?-8:14)}" text-anchor="middle" font-size="11" font-weight="600" fill="${scenario.color}" stroke="#0d1929" stroke-width="3" paint-order="stroke">${p.wave===5?"5파":p.wave+"→"+(p.wave+1)}</text>`).join("")}
+      <circle cx="180" cy="${nowY}" r="6" fill="#62dabb" opacity=".22"/>
+      <circle cx="180" cy="${nowY}" r="3.5" fill="#62dabb" stroke="#0d1929"/>
+      <text x="180" y="146" text-anchor="middle" fill="#a4b9c9" font-size="10">현재</text></svg>`;
     const extra=element("details","");
     extra.append(element("summary","파동별 가격과 분석 기준"),basis,
       element("small",anchors.map((p,i)=>(i?i+"파":"시작")+" $"+p.price.toFixed(2)).join(" → ")),
-      element("small","보라색 밴드 · 실제 종가 20봉 기준 ±2σ. 예상 경로 계산에는 사용하지 않습니다."));
+      element("small","회청색 음영은 볼린저밴드 · 실제 종가 20봉 기준 ±2σ. 예상 경로 계산에는 사용하지 않습니다."));
     card.append(title,preview);
     for (const p of scenario.points.slice(1)) {
       const label=element("small",`${scenario.name} · $${p.price.toFixed(2)} · ${p.transition} 예상`);
@@ -982,9 +990,9 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
         const split=route.anchors.length;
         trace.innerHTML=`<svg viewBox="0 0 100 41" aria-hidden="true">
           <path d="M${coords[split][0]} 1v39" stroke="#64738b" stroke-dasharray="2 3"/>
-          <polyline points="${coords.slice(0,split+1).join(" ")}" fill="none" stroke="#d3bbff" stroke-width="2"/>
+          <polyline points="${coords.slice(0,split+1).join(" ")}" fill="none" stroke="#62dabb" stroke-width="2"/>
           <polyline points="${coords.slice(split).join(" ")}" fill="none" stroke="${route.color}" stroke-width="2" stroke-dasharray="4 2"/>
-          <circle cx="${coords[split][0]}" cy="${coords[split][1]}" r="3" fill="white"/></svg>`;
+          <circle cx="${coords[split][0]}" cy="${coords[split][1]}" r="3" fill="#62dabb"/></svg>`;
         control.append(phase,element("small",row.stage+" · "+row.kind),trace,element("small",route.activeWave+"파 끝 예상"),element("b","$"+route.points[1].price.toFixed(2)));
       } else {
         control.append(element("strong","미확정"),element("small",result.insufficientBars?"시세 부족":result.candidates.length?"5파 조정 후보":"진행 후보 없음"));
@@ -1033,7 +1041,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     const help=element("details","");
     help.className="wave-help";
     help.append(element("summary","차트 읽는 법과 후보 선정 기준"),
-      element("p","화살표는 현재 파동 방향, 흰 점은 현재가, 점선은 예상 경로입니다. 각 미니 차트는 독립적인 가격축을 사용합니다."),
+      element("p","화살표는 현재 파동 방향, 민트색 점은 현재가, 점선은 예상 경로입니다. 각 미니 차트는 독립적인 가격축을 사용합니다."),
       element("p","초반(1·2파), 중반(3파), 후반(4·5파)은 5파 중 순서입니다. 남은 시간을 의미하지 않습니다."),
       element("p","›는 하위 후보가 상위 파동 기간 안에서 시작했다는 뜻입니다. 세부파동 번호까지 검증한 것은 아닙니다. ∥는 연결되지 않은 독립 추정입니다."),
       element("p","방향 비교는 현재 진행 중인 파동 기준입니다. 후보 점수는 상위 파동 시작 이후 형성되면 1점, 하위 추세가 상위 진행 방향과 같으면 1점을 더합니다. 조정 중에는 추세와 진행 방향이 반대입니다."),
