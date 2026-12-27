@@ -6,7 +6,7 @@ import {setupStockTrades} from "./assets/stock-trades.js?v=162";
 import {setupExecutionFlags} from "./chart-executions.js?v=144";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
 
-import {setupChartTools} from "./chart-tools.js?v=107";
+import {setupChartTools} from "./chart-tools.js?v=108";
 import {orderKinds, needsPrice, populateKinds} from "./orders.js?v=83";
 
 const get = id => document.getElementById(id);
@@ -1246,6 +1246,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     if (!preserve || !chart) setFrame(frame);
     else if (frame==="fourHour") showFourHours(true);
     else if (!isIntraday(frame)) finishFrame(quote.daily, true);
+    else tools.refreshElliott();
   }
   async function loadInstrumentQuote(symbol) {
     const id = ++quoteRequest;
@@ -1293,6 +1294,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
           quote.daily = bars;
           renderQuoteSigma();
           if (!isIntraday(frame)) finishFrame(bars, Boolean(chart));
+          else tools.refreshElliott();
         }
         if (bars.length) void writeSnapshot(symbol,"chart",{at,data:quote});
         if (fullHistory.size >= 24) fullHistory.delete(fullHistory.keys().next().value);
