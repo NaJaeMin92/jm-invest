@@ -1,8 +1,5 @@
 // All indices and slopes use bars of the selected interval.
 export const trendStyles = {
-  long: {label:"장기 추세", color:"#aeacff"},
-  short: {label:"단기 추세", color:"#80c9ff"},
-  support: {label:"지지", color:"#68d8b4"},
   fibonacci: {label:"피보나치", color:"#dcc78f"}
 };
 
@@ -86,6 +83,13 @@ function retracement(bars, radius, minSpan, start) {
     price:last.price-move*ratio, slope:0, label:(ratio*100).toFixed(1)+"%"}));
 }
 
+export function fibonacciLevels(source,frame,end=source.length) {
+  const settings=horizons[frame]??horizons.day;
+  const start=Math.max(0,end-settings[1][0]);
+  return retracement(source.slice(start,end),settings[0][1],settings[0][2],start);
+}
+
+// Strategy and first-touch calculations still use the historical trend rules.
 export function chartTrends(source, frame, end = source.length, {includeResistance=true} = {}) {
   const settings = horizons[frame] ?? horizons.day;
   if (end < 3) return [];
@@ -106,8 +110,7 @@ export function chartTrends(source, frame, end = source.length, {includeResistan
       }
     }
   }
-  const fibStart = Math.max(0,end-settings[1][0]);
-  return guides.concat(retracement(source.slice(fibStart,end),settings[0][1],settings[0][2],fibStart));
+  return guides.concat(fibonacciLevels(source,frame,end));
 }
 
 // Historical diagonals are ranked by repeated reactions, never by distance to today's price.

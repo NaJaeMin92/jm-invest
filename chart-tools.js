@@ -1,3 +1,4 @@
+import {editableDrawing} from "./chart-annotations.js?v=64";
 import {loadWatchSentiment} from "./market-panels.js?v=104";
 import {tradeEvidence} from "./assets/trade-evidence.js?v=2";
 import {defaultRsiLevels, indicatorNames, signalsAt, study} from "./technical-indicators.js?v=76";
@@ -619,7 +620,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     for (const name of ["color","style"]) get("drawing-"+name).setAttribute("aria-expanded",String(menu===name));
   }
   function selectDrawing(drawing) {
-    selectedDrawing = saved.includes(drawing) ? drawing : null;
+    selectedDrawing = editableDrawing(drawing) && saved.includes(drawing) ? drawing : null;
     moving = false;
     showDrawingOptions();
     redraw();
@@ -637,7 +638,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     };
   }
   get("drawing-move").onclick = () => {
-    if (!selectedDrawing) return;
+    if (!editableDrawing(selectedDrawing)) return;
     moving = !moving;
     showDrawingOptions();
     redraw();
@@ -1452,9 +1453,9 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     secondary() { return comparison?.mode === "dual" ? comparison : null; },
     drawingOptions,
     selectDrawing,
-    pointsToMove() { return moving ? selectedDrawing?.points : null; },
+    pointsToMove() { return moving && editableDrawing(selectedDrawing) ? selectedDrawing.points : null; },
     moveDrawing(points) {
-      if (!moving || !selectedDrawing) return;
+      if (!moving || !editableDrawing(selectedDrawing)) return;
       selectedDrawing.points = points;
       redraw();
     },

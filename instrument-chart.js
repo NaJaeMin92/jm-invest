@@ -1,6 +1,6 @@
-import {chartTrends, trendStyles} from "./assets/chart-trends.js?v=116";
+import {fibonacciLevels, trendStyles} from "./assets/chart-trends.js?v=117";
 import {study} from "./technical-indicators.js?v=76";
-import {renderAnnotations} from "./chart-annotations.js?v=63";
+import {renderAnnotations} from "./chart-annotations.js?v=64";
 
 // Bars are ordered [timestamp, open, high, low, close, volume].
 export function isIntraday(interval) {
@@ -99,6 +99,7 @@ function rsi(values) {
 }
 
 export const visibleBars = 35;
+export const initialWindow = frame => frame==="fourHour" ? 80 : visibleBars;
 
 export function elliottViewport(bars, candidate, currentSize=visibleBars) {
   const first=bars.findIndex(bar=>bar[0]===candidate.start);
@@ -175,8 +176,7 @@ export function drawChart(canvas, chart, frame, start, options) {
   const normalAxis=Math.max(45,Math.ceil(ctx.measureText(priceText(maximumPrice)).width)+12);
   const axisWidth=normalAxis+(convert?50:0);
   const pad = 8, width = w-axisWidth;
-  const guideLegend = Object.entries(trendStyles).filter(([key])=>options.trends?.[key])
-    .map(([key,style])=>({key,...style,label:key==="support"?"지지선":style.label}));
+  const guideLegend=options.trends?.fibonacci?[trendStyles.fibonacci]:[];
   if (options.layers.drawings) {
     for (const mark of options.drawings??[]) {
       if (mark.waveLabel) guideLegend.push({key:"wave",color:mark.color,label:mark.waveLabel});
@@ -267,38 +267,22 @@ export function drawChart(canvas, chart, frame, start, options) {
   }
   line([[width,top],[width,bottom]],"#363844");
 
-  if (options.trends && Object.values(options.trends).some(Boolean)) {
-    // The last visible candle may still be forming, including during replay.
-    const through = end-1;
-    if (chart.trendCache?.through !== through) {
-      chart.trendCache = {through, lines:chartTrends(bars,frame,through,{includeResistance:false})};
+  if (options.trends?.fibonacci) {
+    const through=end-1;
+    if (chart.fibCache?.through!==through) {
+      chart.fibCache={through,lines:fibonacciLevels(bars,frame,through)};
     }
     ctx.save();
     ctx.beginPath();
     ctx.rect(pad,top,width-pad,bottom-top);
     ctx.clip();
-    for (const guide of chart.trendCache.lines) {
-      if (!options.trends[guide.key]) continue;
-      const first = Math.max(0,guide.index-start);
-      if (first >= shown.length) continue;
-      const color = trendStyles[guide.key].color;
-      if (guide.halfWidth) {
-        const upper = y(guide.price+guide.halfWidth);
-        const lower = y(Math.max(Number.MIN_VALUE,guide.price-guide.halfWidth));
-        ctx.fillStyle = color+"24";
-        ctx.fillRect(x(first),upper,x(shown.length-1)-x(first),lower-upper);
-      }
-      ctx.setLineDash(guide.key === "short" ? [5,3] : guide.halfWidth ? [2,3] : []);
-      const points = [];
-      for (let i=first; i<shown.length; i++) {
-        const value = guide.price + guide.slope*(start+i-guide.index);
-        if (value>0) points.push([x(i),y(value)]);
-      }
-      line(points,color,guide.key === "long" ? 1.8 : 1.25);
-      if (guide.label) {
-        const textWidth = ctx.measureText(guide.label).width;
-        label(guide.label, Math.max(x(first),width-textWidth-5), y(guide.price)-3, color);
-      }
+    for (const guide of chart.fibCache.lines) {
+      const first=Math.max(0,guide.index-start);
+      if (first>=shown.length) continue;
+      const color=trendStyles.fibonacci.color,py=y(guide.price);
+      line([[x(first),py],[x(shown.length-1),py]],color,1.25);
+      const textWidth=ctx.measureText(guide.label).width;
+      label(guide.label,Math.max(x(first),width-textWidth-5),py-3,color);
     }
     ctx.restore();
   }
@@ -340,8 +324,8 @@ export function drawChart(canvas, chart, frame, start, options) {
     for (const guide of guides) {
       const y = baseline - 4;
       ctx.save();
-      ctx.setLineDash(guide.key==="short" ? [5,3] : guide.key==="support" ? [2,3] : []);
-      line([[guide.x,y],[guide.x+15,y]],guide.color,guide.key==="long"?1.8:1.25);
+      ctx.setLineDash([]);
+      line([[guide.x,y],[guide.x+15,y]],guide.color,1.25);
       ctx.restore();
       label(guide.label,guide.x+20,baseline,guide.color);
     }

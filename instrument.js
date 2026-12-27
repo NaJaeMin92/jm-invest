@@ -1,12 +1,12 @@
 import {pairedClose,conversion,matchedCloses} from "./assets/soxl.js?v=1";
 import {savedTime} from "./assets/device-cache.js?v=162";
-import {trendStyles,historicalDiagonals,horizontalLevels} from "./assets/chart-trends.js?v=116";
-import {aggregate, mergeHourly, prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=163";
+import {trendStyles,historicalDiagonals,horizontalLevels} from "./assets/chart-trends.js?v=117";
+import {aggregate, mergeHourly, prepareChart, drawChart, isIntraday, visibleBars, initialWindow, elliottViewport} from "./instrument-chart.js?v=164";
 import {setupStockTrades} from "./assets/stock-trades.js?v=162";
 import {setupExecutionFlags} from "./chart-executions.js?v=144";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
 
-import {setupChartTools} from "./chart-tools.js?v=105";
+import {setupChartTools} from "./chart-tools.js?v=106";
 import {orderKinds, needsPrice, populateKinds} from "./orders.js?v=83";
 
 const get = id => document.getElementById(id);
@@ -15,7 +15,7 @@ const cache = new Map();
 export function publicQuote(symbol) {
   if (!savedQuotes.has(symbol)) return Promise.resolve(null);
   if (!cache.has(symbol)) {
-    cache.set(symbol,fetch("./assets/quotes/"+symbol+".json?v=46").then(response=>{
+    cache.set(symbol,fetch("./assets/quotes/"+symbol+".json?v=47").then(response=>{
       if (!response.ok) throw new Error("Quote unavailable");
       return response.json();
     }).catch(()=>{cache.delete(symbol);return null;}));
@@ -670,7 +670,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     },
     async selectElliottFrame(interval,candidate) {
       // Keep the user's zoom. Only widen the window to fit an actual historical wave.
-      const size=frame===interval && chart ? windowSize : visibleBars;
+      const size=frame===interval && chart ? windowSize : initialWindow(interval);
       await setFrame(interval);
       if (!chart) return;
       windowSize=candidate ? elliottViewport(chart.bars,candidate,size).windowSize : size;
@@ -685,7 +685,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
       return bars.length ? prepareChart(bars, interval) : null;
     }
   });
-  const trends = {long:true, short:true, support:true, fibonacci:false};
+  const trends = {fibonacci:false};
   const trendKey = "jm-invest:chart-trends:v1";
   try {
     const saved = JSON.parse(localStorage.getItem(trendKey));
@@ -801,7 +801,6 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     options.diagonals=updateDiagonals(options.end ?? chart.bars.length);
     options.conversion=options.end?null:converter;
     showConvertedLevels(options.end?[]:options.diagonals,chart.bars.length-1);
-    if (!overview.hidden) options.trends={...trends,support:false};
     canvas.hidden = false;
     canvas.classList.toggle("with-rsi", options.lower === "RSI");
     clearInspector();
@@ -832,8 +831,8 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
   function moveTo(index) {
     const limit = tools.replayEnd() == null ? lastStart : Math.min(lastStart, tools.replayEnd() - 1);
     const next = Math.min(limit, Math.max(0, Math.round(index)));
+    if (next===0 && index<start) requestOlderHours();
     if (next !== start) {
-
       start = next;
       draw();
     }
@@ -889,6 +888,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     const count=tools.replayEnd() ?? chart.bars.length;
     const nextSize=Math.min(count,Math.max(8,Math.round(size)));
     const nextStart=Math.max(0,Math.min(count-nextSize,Math.round(index-anchor*nextSize)));
+    if (nextStart===0 && size>windowSize) requestOlderHours();
     if (nextSize===windowSize && nextStart===start) return;
     windowSize=nextSize;
     start=nextStart;
@@ -1009,7 +1009,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     } else {
       drag.moved ||= Math.hypot(drag.x-event.clientX,drag.y-event.clientY)>7;
       if(drag.moved)clearInspector();
-      if (drag.moved && lastStart) moveTo(drag.start + (drag.x - event.clientX) / drag.step);
+      if (drag.moved && (lastStart || frame==="fourHour")) moveTo(drag.start + (drag.x - event.clientX) / drag.step);
     }
   });
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
@@ -1039,7 +1039,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
       diagonalButton.setAttribute("aria-pressed","false");
     }
     get("trend-menu").hidden = !chart;
-    if (!preserve) windowSize = visibleBars;
+    if (!preserve) windowSize = initialWindow(frame);
     if (chart) windowSize=tools.waveWindow(frame,chart.bars,windowSize,preserve);
     gesture=null;
     wheelRemainder=0;
@@ -1083,6 +1083,42 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     get("stock-time").textContent=chart
       ? (quote.cachedAt?"저장 시세 · ":"")+intradayStamp.format(chart.bars.at(-1)[0]*1000)+" ET 시작" : "";
   }
+  // A dated broker query returns one session. Extend history on demand without
+  // shifting the candle under the user's finger or requesting the same page twice.
+  let hoursRequest=null;
+  async function earlierHours(symbol,hourly,sessions,signal) {
+    const first=aggregate(hourly,"fourHour")[0];
+    if (!first) return [];
+    const firstDay=tradingDate.format(first[0]*1000);
+    const prior=quote.daily.map(b=>new Date(b[0]*1000).toISOString().slice(0,10))
+      .filter(day=>day<firstDay).slice(-sessions).reverse();
+    const extra=[];
+    for (const day of prior) {
+      if (signal.aborted || current!==symbol) break;
+      try {
+        const part=await loadChart(symbol,"hour",null,signal,day);
+        const bars=part?.bars?.filter(b=>tradingDate.format(b[0]*1000)===day && b[0]<hourly[0][0]);
+        if (bars?.length) extra.unshift(...bars);
+      } catch { break; }
+    }
+    return extra;
+  }
+  async function requestOlderHours() {
+    if (frame!=="fourHour" || !quote?.fromKiwoom || !canLoadChart() || tools.replayEnd()!=null) return;
+    const signal=historyAbort?.signal;
+    if (!signal || signal.aborted || hoursRequest===signal) return;
+    hoursRequest=signal;
+    const symbol=current,hourly=quote.hourly;
+    try {
+      const extra=await earlierHours(symbol,hourly,5,signal);
+      if (!extra.length || signal.aborted || current!==symbol || quote?.hourly!==hourly) return;
+      quote.hourly=[...extra,...hourly];
+      void writeSnapshot(symbol,"intraday:hour",{at:Date.now(),day:"",bars:quote.hourly});
+      if (frame==="fourHour" && chart) showFourHours(true);
+    } finally {
+      if (hoursRequest===signal) hoursRequest=null;
+    }
+  }
   async function refreshHours(symbol,id,signal) {
     try {
       const response=await loadChart(symbol,"hour",null,signal);
@@ -1090,25 +1126,11 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
       const recent=aggregate(response.bars,"fourHour");
       if (!recent.length) return;
       quote.hourly=mergeHourly(quote.hourly,response.bars);
-      // The dated broker endpoint returns one trading session per request.
-      // Request enough sessions to reach the 20-bar minimum on short feeds.
       const hourly=quote.hourly;
-      const currentBars=aggregate(hourly,"fourHour");
-      if (currentBars.length<60) {
-        const firstDay=tradingDate.format(currentBars[0][0]*1000);
-        const sessions=Math.max(5,Math.ceil((22-currentBars.length)/2));
-        const prior=quote.daily.map(b=>new Date(b[0]*1000).toISOString().slice(0,10))
-          .filter(day=>day<firstDay).slice(-sessions).reverse();
-        const extra=[];
-        for (const day of prior) {
-          if (id!==quoteRequest || current!==symbol || signal.aborted) return;
-          try {
-            const part=await loadChart(symbol,"hour",null,signal,day);
-            const bars=part?.bars?.filter(b=>tradingDate.format(b[0]*1000)===day && b[0]<hourly[0][0]);
-            if (!bars?.length) continue;
-            extra.unshift(...bars);
-          } catch { break; }
-        }
+      const count=aggregate(hourly,"fourHour").length;
+      if (count<initialWindow("fourHour")) {
+        const sessions=Math.max(5,Math.ceil((22-count)/2));
+        const extra=await earlierHours(symbol,hourly,sessions,signal);
         if (id!==quoteRequest || current!==symbol || signal.aborted || quote?.hourly!==hourly) return;
         quote.hourly=[...extra,...hourly];
       }

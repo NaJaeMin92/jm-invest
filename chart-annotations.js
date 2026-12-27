@@ -5,6 +5,10 @@ function gap(px, py, [x1,y1], [x2,y2]) {
   return Math.hypot(px-x1-position*dx,py-y1-position*dy);
 }
 
+export function editableDrawing(drawing) {
+  return Boolean(drawing && !drawing.elliott && !drawing.forecast && !drawing.detail);
+}
+
 export function renderAnnotations(ctx, drawings, view, selected) {
   const targets = [];
   ctx.save();
@@ -24,7 +28,7 @@ export function renderAnnotations(ctx, drawings, view, selected) {
     ctx.setLineDash(strokes[drawing.style] || []);
     ctx.lineDashOffset=drawing.dashOffset??0;
     const targetsForDrawing = [];
-    if (!drawing.detail) targets.push([drawing, targetsForDrawing]);
+    if (editableDrawing(drawing)) targets.push([drawing, targetsForDrawing]);
     const points = drawing.points.map(p => [view.xAt(p.time,drawing.detail), view.y(p.price)]);
     const [[x, y], second, third] = points;
     function line(path) {
