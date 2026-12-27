@@ -42,3 +42,17 @@ test("chart omits resistance without changing strategy signals or support",()=>{
   assert.ok(all.some(g=>g.key==="resistance"));
   assert.deepEqual(chartTrends(flat,"day",flat.length,{includeResistance:false}),all.filter(g=>g.key!=="resistance"));
 });
+
+import {historicalDiagonals} from "../assets/chart-trends.js";
+test("long diagonals ignore the forming candle and future bars",()=>{
+  const source=Array.from({length:400},(_,i)=>{
+    const p=100+i*.2+8*Math.cos(i*Math.PI/10);
+    return [i,p,p+1,p-1,p,100];
+  });
+  const lines=historicalDiagonals(source,"day");
+  assert.equal(lines.length,2);
+  assert.ok(lines.every(g=>g.touches.length>=3 && g.last-g.index>=63));
+  source[399]=[399,500,800,400,600,1];
+  assert.deepEqual(historicalDiagonals(source,"day"),lines);
+  assert.deepEqual(historicalDiagonals(source,"day",250),historicalDiagonals(source.slice(0,251),"day"));
+});

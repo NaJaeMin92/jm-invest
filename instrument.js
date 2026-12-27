@@ -1,11 +1,11 @@
 import {savedTime} from "./assets/device-cache.js?v=162";
-import {trendStyles} from "./assets/chart-trends.js?v=114";
-import {prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=154";
+import {trendStyles,historicalDiagonals} from "./assets/chart-trends.js?v=115";
+import {prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=155";
 import {setupStockTrades} from "./assets/stock-trades.js?v=162";
 import {setupExecutionFlags} from "./chart-executions.js?v=143";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
 
-import {setupChartTools} from "./chart-tools.js?v=88";
+import {setupChartTools} from "./chart-tools.js?v=89";
 import {orderKinds, needsPrice, populateKinds} from "./orders.js?v=83";
 
 const get = id => document.getElementById(id);
@@ -638,10 +638,51 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
   };
   get("trend-controls").append(executionToggle);
 
+  const diagonalButton=get("chart-diagonals"), overview=get("diagonal-overview");
+  let historyChart,historyEnd,diagonals=[];
+  diagonalButton.onclick=()=>{
+    const on=diagonalButton.getAttribute("aria-pressed")!=="true";
+    diagonalButton.setAttribute("aria-pressed",String(on));
+    overview.hidden=!on;
+    draw();
+  };
+  function updateDiagonals(end) {
+    if (overview.hidden) return [];
+    if (chart===historyChart && end===historyEnd) return diagonals;
+    historyChart=chart;
+    historyEnd=end;
+    diagonals=historicalDiagonals(chart.bars,frame,end-1);
+    if (!diagonals.length) {
+      overview.textContent="장기간 서로 다른 세 지점 이상에서 닿은 빗각이 없습니다.";
+      return diagonals;
+    }
+    const first=Math.min(...diagonals.map(g=>g.index));
+    const closes=chart.closes.slice(first,end);
+    const price=(g,i)=>g.price+(i-g.index)*g.slope;
+    const values=[...closes,...diagonals.flatMap(g=>[g.price,price(g,end-1)])];
+    const low=Math.min(...values),high=Math.max(...values);
+    const x=i=>6+468*(i-first)/(end-1-first), y=v=>94-88*(v-low)/(high-low||1);
+    const point=(g,i)=>[x(i),y(price(g,i))];
+    overview.innerHTML=`<svg viewBox="0 0 480 100" role="img" aria-label="장기 종가와 빗각 접점, 점선은 마지막 접점 이후 연장선">
+      <polyline fill="none" stroke="#8999b4" stroke-width="1" points="${closes.map((c,i)=>[x(first+i),y(c)]).join(" ")}"/>
+      ${diagonals.map(g=>`<g stroke="${g.color}" fill="none" stroke-width="1.6">
+        <path d="M${point(g,g.index)} L${point(g,g.last)}"/>
+        <path stroke-dasharray="4 3" d="M${point(g,g.last)} L${point(g,end-1)}"/>
+        ${g.touches.map(i=>`<circle cx="${x(i)}" cy="${y(price(g,i))}" r="2.5" fill="#10172a"/>`).join("")}</g>`).join("")}</svg>`;
+    const date=i=>new Date(chart.bars[i][0]*1000).toISOString().slice(0,10);
+    for (const g of diagonals) {
+      const row=document.createElement("div");
+      row.style.color=g.color;
+      row.textContent=`${g.label} · 접점 ${g.touches.length}회 · ${date(g.index)} ~ ${date(g.last)} · 연장값 $${price(g,end-1).toFixed(2)}`;
+      overview.append(row);
+    }
+    return diagonals;
+  }
   function draw() {
     area.classList.toggle("moving-drawing",tools.drawingOptions());
     if (!chart || !chart.bars.length || !dialog.open || get("chart-panel").hidden) return;
     const options = {...tools.chartOptions(), windowSize, trends};
+    options.diagonals=updateDiagonals(options.end ?? chart.bars.length);
     canvas.hidden = false;
     canvas.classList.toggle("with-rsi", options.lower === "RSI");
     clearInspector();
@@ -666,7 +707,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     tools.secondaryCanvas.hidden = !show;
     get("dual-market-caption").textContent = show ? symbol : symbol + " · No candles in this date range";
     if (show) drawChart(tools.secondaryCanvas, other, frame, first, {
-      ...options, end:last, windowSize:last-first, drawings:[], overlays:[], lower:"none", compare:null
+      ...options, end:last, windowSize:last-first, drawings:[], diagonals:[], forecast:null, overlays:[], lower:"none", compare:null
     });
   }
   function moveTo(index) {
@@ -868,6 +909,10 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     const anchor = preserve && chart?.bars[start]?.[0];
     const atLatest = start === lastStart;
     chart = source?.length ? prepareChart(source, frame) : null;
+    if (!chart) {
+      overview.hidden=true;
+      diagonalButton.setAttribute("aria-pressed","false");
+    }
     get("trend-menu").hidden = !chart;
     if (!preserve) windowSize = visibleBars;
     gesture=null;

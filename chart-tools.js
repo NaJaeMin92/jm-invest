@@ -809,10 +809,13 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     const direction=scenario.direction==="up"?"상승":"하락";
     const title=element("strong",`현재 추정 · ${direction} ${scenario.activeWave}파 진행 중 · 5파 종료까지 예상`);
     const basis=element("span",`${waveTime(scenario.points[0].time)} ET · 종가 $${scenario.points[0].price.toFixed(2)} · 무효화 $${scenario.invalidation.toFixed(2)}`);
-    const history=bars.slice(-30).map(b=>b[4]);
+    const first=bars.findIndex(b=>b[0]===scenario.anchors[0].time);
+    const past=bars.slice(Math.max(0,Math.min(first-2,bars.length-30)));
+    const history=past.map(b=>b[4]);
+    const anchors=scenario.anchors.map(p=>({...p,x:5+185*past.findIndex(b=>b[0]===p.time)/(past.length-1)}));
     const bands=study({bars,closes:bars.map(b=>b[4]),studies:new Map()},"BOLL").lines
       .map(line=>line.values.slice(-history.length));
-    const values=[...history,...bands.flat().filter(Number.isFinite),...routes.flatMap(r=>r.points.map(p=>p.price))];
+    const values=[...history,...anchors.map(p=>p.price),...bands.flat().filter(Number.isFinite),...routes.flatMap(r=>r.points.map(p=>p.price))];
     const min=Math.min(...values),max=Math.max(...values);
     const y=price=>116-104*(price-min)/(max-min||1);
     const preview=element("div","");
@@ -823,10 +826,12 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       <path d="M190 0V124" stroke="#8296ad" stroke-dasharray="3 4"/>
       ${bands.map(line=>`<polyline fill="none" stroke="#8587ff" stroke-width="1.2" points="${line.map((v,i)=>v==null?"":[5+185*i/(history.length-1),y(v)]).join(" ")}"/>`).join("")}
       <polyline fill="none" stroke="#bdd0e4" stroke-width="2" points="${history.map((v,i)=>[5+185*i/(history.length-1),y(v)]).join(" ")}"/>
+      <polyline fill="none" stroke="#d3a1ff" stroke-width="2" points="${anchors.map(p=>[p.x,y(p.price)]).join(" ")} 190,${y(scenario.points[0].price)}"/>
+      ${anchors.map((p,i)=>`<text x="${p.x}" y="${Math.max(10,Math.min(123,y(p.price)+(p.price>(anchors[i-1]??anchors[1]).price?-6:12)))}" fill="#d3a1ff" font-size="10" stroke="#102638" stroke-width="3" paint-order="stroke">${i||"시작"}</text>`).join("")}
       ${routes.map(r=>`<polyline fill="none" stroke="${r.color}" stroke-width="2" stroke-dasharray="5 3" points="${r.points.map(p=>[x(p.time),y(p.price)]).join(" ")}"/>`).join("")}
       ${scenario.points.slice(1).map((p,i)=>`<circle cx="${x(p.time)}" cy="${y(p.price)}" r="3" fill="${scenario.color}"/><text x="${Math.min(342,x(p.time))}" y="${Math.max(10,Math.min(123,y(p.price)+(p.price>scenario.points[i].price?-6:13)))}" text-anchor="middle" font-size="10" fill="${scenario.color}" stroke="#102638" stroke-width="3" paint-order="stroke">${p.wave===5?"5끝":p.wave+"→"+(p.wave+1)}</text>`).join("")}
       <text x="190" y="131" text-anchor="middle" fill="#bdd0e4" font-size="10">현재</text></svg>`;
-    card.append(title,basis,preview,element("small","보라색 · 볼린저밴드(20, ±2σ) · 실제 종가 기준, 예상 경로 계산에는 미사용"));
+    card.append(title,basis,preview,element("small",anchors.map((p,i)=>(i?i+"파":"시작")+" $"+p.price.toFixed(2)).join(" → ")),element("small","보라색 · 볼린저밴드(20, ±2σ) · 실제 종가 기준, 예상 경로 계산에는 미사용"));
     for (const p of scenario.points.slice(1)) {
       const label=element("small",`${scenario.name} · $${p.price.toFixed(2)} · ${p.transition} 예상`);
       label.style.color=scenario.color;
@@ -840,7 +845,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     const draw=button(`${label} 차트에 ${routes.length}개 경로 함께 그리기`,async()=>{
       draw.disabled=true;
       try {
-        await selectElliottFrame(interval);
+        await selectElliottFrame(interval,{start:scenario.anchors[0].time,end:scenario.points[0].time});
         if (!series) throw new Error(`${label} 차트 데이터를 불러오지 못했습니다.`);
         drawElliottScenario(routes);
       } catch (error) {

@@ -109,3 +109,43 @@ export function chartTrends(source, frame, end = source.length, {includeResistan
   const fibStart = Math.max(0,end-settings[1][0]);
   return guides.concat(retracement(source.slice(fibStart,end),settings[0][1],settings[0][2],fibStart));
 }
+
+// Historical diagonals are ranked by repeated reactions, never by distance to today's price.
+export function historicalDiagonals(source,frame,end=source.length-1) {
+  const [lookback,radius,minSpan]=({day:[756,5,63],week:[260,3,26],month:[180,2,12]})[frame] ?? [360,4,48];
+  const offset=Math.max(0,end-lookback), bars=source.slice(offset,end);
+  const result=[];
+  for (const field of [3,2]) {
+    const points=pivots(bars,field,radius).map(p=>{
+      const ranges=bars.slice(p.index-radius,p.index+radius+1).map(b=>b[2]-b[3]).sort((a,b)=>a-b);
+      return {...p,tolerance:Math.max(p.price*.004,ranges[radius]*.45)};
+    });
+    let best;
+    for (let i=0;i<points.length-2;i++) {
+      const a=points[i];
+      for (let j=i+2;j<points.length;j++) {
+        const b=points[j],span=b.index-a.index;
+        if (span<minSpan || Math.abs(b.price-a.price)<3*Math.max(a.tolerance,b.tolerance)) continue;
+        const slope=(b.price-a.price)/span;
+        const at=index=>a.price+slope*(index-a.index);
+        if (at(bars.length)<=0) continue;
+        const touches=[a];
+        let breaks=0;
+        for (let k=i+1;k<j;k++) {
+          const p=points[k],gap=(p.price-at(p.index))*(field===3?1:-1);
+          if (gap < -p.tolerance) breaks++;
+          if (Math.abs(gap)<=p.tolerance && p.index-touches.at(-1).index>=radius*2 &&
+              b.index-p.index>=radius*2) touches.push(p);
+        }
+        touches.push(b);
+        if (touches.length<3 || breaks>Math.floor(touches.length/4)) continue;
+        const score=touches.length-1.5*breaks+span/lookback;
+        if (!best || score>best.score) best={score,index:a.index+offset,price:a.price,slope,
+          label:field===3?"저점 빗각":"고점 빗각",color:field===3?"#44e4d0":"#ff97c6",
+          touches:touches.map(p=>p.index+offset),last:b.index+offset};
+      }
+    }
+    if (best) result.push(best);
+  }
+  return result;
+}

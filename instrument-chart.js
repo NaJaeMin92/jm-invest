@@ -1,4 +1,4 @@
-import {chartTrends, trendStyles} from "./assets/chart-trends.js?v=114";
+import {chartTrends, trendStyles} from "./assets/chart-trends.js?v=115";
 import {study} from "./technical-indicators.js?v=76";
 import {renderAnnotations} from "./chart-annotations.js?v=61";
 
@@ -228,6 +228,25 @@ export function drawChart(canvas, chart, frame, start, options) {
     ctx.restore();
   }
 
+  for (const g of options.diagonals ?? []) {
+    const first=Math.max(start,g.index), last=end-1;
+    if (first>=last) continue;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(pad,top,width-pad,bottom-top);
+    ctx.clip();
+    const xy=i=>[x(i-start),y(g.price+g.slope*(i-g.index))];
+    for (const [a,b,dash] of [[first,Math.min(last,g.last),[]],[Math.max(first,g.last),last,[6,4]]]) {
+      if (a>=b) continue;
+      ctx.setLineDash(dash);
+      line(Array.from({length:b-a+1},(_,i)=>xy(a+i)),g.color,2);
+    }
+    ctx.fillStyle=g.color;
+    for (const i of g.touches) if (i>=first && i<=last) {
+      ctx.beginPath();ctx.arc(...xy(i),3,0,Math.PI*2);ctx.fill();
+    }
+    ctx.restore();
+  }
   let legendX = pad;
   let legendY = 13;
   ctx.font = "11px system-ui";
@@ -451,7 +470,16 @@ export function drawChart(canvas, chart, frame, start, options) {
       }
       return x(low-start);
     };
-    drawingAt = renderAnnotations(ctx, options.drawings.filter(mark=>!mark.forecast || forecast), { width,top,bottom,xAt,y }, options.selectedDrawing);
+    const visible=options.drawings.filter(mark=>!mark.forecast || forecast);
+    const history=options.forecast?.anchors;
+    if (history?.length>1) {
+      const color="#d3a1ff";
+      visible.unshift({type:"polyline",points:history,color,detail:true});
+      history.slice(0,-1).forEach((point,i)=>visible.push({
+        type:"note",points:[point],text:i?i+"파":"시작",color,detail:true
+      }));
+    }
+    drawingAt = renderAnnotations(ctx, visible, { width,top,bottom,xAt,y }, options.selectedDrawing);
   }
   let barIndex;
   return {
