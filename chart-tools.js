@@ -576,7 +576,7 @@ function removeTestDrawings() {
   } catch { /* Browser storage may be unavailable. */ }
 }
 
-export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparison,getEvidenceChart,priceGuides,getElliottFrames,getFinerBars,fitWaveStart,selectElliottFrame}) {
+export function setupChartTools({getConversion,redraw,moveTo,getView,alternatives,loadComparison,getEvidenceChart,priceGuides,getElliottFrames,getFinerBars,fitWaveStart,selectElliottFrame}) {
   const dialog = get("chart-tool-dialog"), body = get("chart-tool-body"), task = get("chart-task");
   const noteStatus = get("chart-tool-status"), canvas = get("market-chart"), secondCanvas = get("secondary-market-chart");
   removeTestDrawings();
@@ -1218,6 +1218,21 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
         cell.style.color=route.color;
         targets.append(cell);
       }
+    }
+    const conversion=getConversion();
+    if (conversion) {
+      const note=element("small","SOXL 추정 · 마지막 파동까지 "+conversion.days+"거래일 가정");
+      note.className="soxl-wave-note";
+      targets.append(note);
+      for (const route of routes) {
+        const prices=conversion.path(route.points);
+        for (const text of [route.name,...prices.map(p=>p?"$"+p.toFixed(2):"—")]) {
+          const cell=element("small",text);
+          cell.style.color=route.color;
+          targets.append(cell);
+        }
+      }
+      extra.append(element("small","SOXL은 각 파동의 소요 시간 비율에 따라 일별 경로를 계산합니다. 하루 안의 전환점은 같은 전일 종가를 기준으로 환산합니다."));
     }
     card.append(targets);
     const draw=button("예상경로 그리기",async()=>{

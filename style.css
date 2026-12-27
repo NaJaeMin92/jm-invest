@@ -1742,3 +1742,22 @@ a.position-identity { color:inherit; text-decoration:none; }
   #stock-frames button span[aria-hidden] {display:inline}
   #stock-frames button {padding-inline:2px;font-size:12px}
 }
+
+.instrument-head #soxl-toggle {flex:0 0 auto;width:auto;padding:0 9px;min-height:34px;border:1px solid #394855;border-radius:10px;font-size:12px;color:#b9ccdc}
+#soxl-toggle[aria-pressed=true] {background:#173831;border-color:#418575;color:#77edca}
+#soxl-box {margin:0 7px 4px;padding:4px 8px;background:#14242d;border-radius:10px;font-size:11px;color:#acc1d2;font-variant-numeric:tabular-nums;flex:none}
+.soxl-row {display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+#soxl-base,#soxl-result,.wave-targets .soxl-wave-note {color:#79e8ca}
+#soxl-box :is(select,input) {border:1px solid #405465;border-radius:7px;background:#1a3040;color:var(--txt);padding:4px;font-size:12px;min-height:30px}
+#soxl-target {width:80px}
+#soxl-info summary {cursor:pointer;padding:4px 0}
+#soxl-info p {margin:5px 0;line-height:1.4}
+#soxl-levels {white-space:pre;overflow-x:auto;padding-block:5px;color:#92dcca}
+.wave-targets .soxl-wave-note {grid-column:1/-1;text-align:left;margin-top:6px}
+
+#soxl-info {position:relative}
+.soxl-calculator {position:absolute;z-index:6;top:100%;left:-8px;right:-8px;padding:10px;background:#14242d;border:1px solid #344a57;border-radius:0 0 12px 12px;box-shadow:0 12px 18px #0005}
+.soxl-calculator label {display:flex;align-items:center;gap:4px;font-size:12px}
+#soxl-box #soxl-target {font-size:16px}
+#stock-detail:has(#soxl-box:not([hidden])) #market-chart:not([hidden]) {height:clamp(265px,35dvh,540px)}
+#stock-detail:has(#chart-panel[hidden]) #soxl-toggle {display:none}

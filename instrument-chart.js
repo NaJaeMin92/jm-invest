@@ -171,7 +171,9 @@ export function drawChart(canvas, chart, frame, start, options) {
   const priceText = value => value.toFixed(Math.abs(value)<1 ? 4 : 2);
   ctx.font="11px system-ui";
   const maximumPrice=shown.reduce((v,b)=>Math.max(v,b[2]),0);
-  const axisWidth=Math.max(45,Math.ceil(ctx.measureText(priceText(maximumPrice)).width)+12);
+  const convert=options.conversion;
+  const normalAxis=Math.max(45,Math.ceil(ctx.measureText(priceText(maximumPrice)).width)+12);
+  const axisWidth=normalAxis+(convert?50:0);
   const pad = 8, width = w-axisWidth;
   const guideLegend = Object.entries(trendStyles).filter(([key])=>options.trends?.[key])
     .map(([key,style])=>({key,...style,label:key==="support"?"지지선":style.label}));
@@ -184,7 +186,7 @@ export function drawChart(canvas, chart, frame, start, options) {
   let guideX = pad;
   for (const guide of guideLegend) {
     const size = 22 + ctx.measureText(guide.label).width;
-    if (guideX + size > w - 5) {
+    if (guideX + size > (convert?width:w) - 5) {
       guideRows.push([]);
       guideX = pad;
     }
@@ -245,11 +247,23 @@ export function drawChart(canvas, chart, frame, start, options) {
   const approx=spread/tickCount;
   const magnitude=10**Math.floor(Math.log10(approx));
   const interval=([1,2,2.5,5,10].find(n=>n*magnitude>=approx) ?? 10)*magnitude;
+  function convertedLabel(price,py) {
+    if (!convert) return;
+    const estimated=convert.estimate(price);
+    label(estimated?estimated.toFixed(2):"—",width+normalAxis+3,py,"#69e6c0");
+  }
+  if (convert) {
+    label("SOXX",width+3,top-5,"#b6b7c3");
+    label("≈SOXL",width+normalAxis+3,top-5,"#69e6c0");
+  }
   for(let tick=Math.ceil(low/interval);tick<=Math.floor(high/interval);tick++){
     const price=logarithmic ? Math.exp(tick*interval) : tick*interval;
     const py=y(price);
     if(options.layers.grid)line([[pad,py],[width,py]],"#30323c");
-    if(!options.layers.price || Math.abs(py-priceBadgeY)>14)label(priceText(price),width+4,py+4,"#b6b7c3");
+    if(!options.layers.price || Math.abs(py-priceBadgeY)>14) {
+      label(priceText(price),width+4,py+4,"#b6b7c3");
+      convertedLabel(price,py+4);
+    }
   }
   line([[width,top],[width,bottom]],"#363844");
 
@@ -427,8 +441,9 @@ export function drawChart(canvas, chart, frame, start, options) {
     line([[pad,y(last)],[width,y(last)]],"#83889688");
     ctx.setLineDash([]);
     ctx.fillStyle=last>=shown.at(-1)[1] ? gain : loss;
-    ctx.beginPath();ctx.roundRect(width+1,priceBadgeY-8,axisWidth-2,16,4);ctx.fill();
+    ctx.beginPath();ctx.roundRect(width+1,priceBadgeY-8,normalAxis-2,16,4);ctx.fill();
     label(priceText(last),width+4,priceBadgeY+4,"#10151d");
+    convertedLabel(last,priceBadgeY+4);
   }
   const intraday = isIntraday(frame);
   const tickBounds = [];

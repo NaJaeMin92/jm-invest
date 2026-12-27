@@ -18,8 +18,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://mfycpprqyaidoixytdim.supabase.co" crossorigin>
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..850&amp;display=swap">
-<link rel="stylesheet" href="./style.css?v=186">
-<script type="module" src="./journal.js?v=200"></script>
+<link rel="stylesheet" href="./style.css?v=187">
+<script type="module" src="./journal.js?v=201"></script>
 </head>
 <body class="trade-page" data-view="home">
 <main id="account">
@@ -252,6 +252,7 @@
 <div class="instrument-head">
 <button id="stock-back" aria-label="Back to watchlist"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
 <div><h2 id="stock-symbol" tabindex="-1" autofocus></h2><small id="stock-name"></small></div>
+<button type="button" id="soxl-toggle" hidden aria-controls="soxl-box" aria-pressed="false">SOXL 환산</button>
 <button id="stock-search" aria-label="Search symbols"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="8"/><path d="m16 16 6 6"/></svg></button>
 <button id="stock-star" aria-label="Save to watchlist" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4z"/></svg></button>
 </div>
@@ -274,6 +275,14 @@
 </div>
 </div>
 <section id="chart-panel">
+<div id="soxl-box" lang="ko" hidden>
+<div class="soxl-row"><span id="soxl-base" role="status"></span><select id="soxl-days" aria-label="목표 도달 기간"><option value="1">1거래일</option><option value="5">5거래일</option><option value="20">20거래일</option><option value="60">60거래일</option></select></div>
+<details id="soxl-info"><summary>목표가 환산 · 계산 기준</summary><div class="soxl-calculator">
+<div class="soxl-row"><label>SOXX $ <input id="soxl-target" type="number" inputmode="decimal" min="0.01" step="0.01" aria-label="SOXX 목표 가격"></label><output id="soxl-result" for="soxl-target soxl-days"></output></div>
+<p>민트색 가격축과 주요가격선은 선택 기간에 매일 같은 비율로 움직인다고 가정합니다. 목표가 범위는 이 경로와 최근 20일의 변동폭을 번갈아 적용한 경로를 비교한 값입니다.</p>
+<p>SOXX 일간 등락률의 3배를 매일 복리로 적용합니다. 수수료와 추적 오차는 제외합니다. 과거 봉을 누르면 같은 시점의 실제 SOXL 종가를 표시합니다. 같은 시점의 시세가 없으면 자료 없음으로 표시합니다.</p></div></details>
+<div id="soxl-levels" hidden></div>
+</div>
 <div id="wave-picker" role="group" aria-label="엘리어트 후보별 표시" hidden></div>
 <div id="diagonal-overview" role="group" aria-label="가격선 종류별 표시" hidden></div>
 <div id="chart-area">
