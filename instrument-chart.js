@@ -11,6 +11,36 @@ export function isIntraday(interval) {
 const marketClock=new Intl.DateTimeFormat("en-GB",{
   timeZone:"America/New_York",hour:"2-digit",minute:"2-digit",hourCycle:"h23"
 });
+// Broker and public candles can start at different minutes. Combine whole
+// sessions, never two overlapping hourly grids for the same trading day.
+export function mergeHourly(...sources) {
+  const sessions=new Map();
+  for (const bars of sources) {
+    if (!Array.isArray(bars)) continue;
+    const days=new Map();
+    for (const b of bars) {
+      if (!Array.isArray(b) || b.length<5 || !b.slice(0,5).every(Number.isFinite)) continue;
+      const key=Math.floor(b[0]/86400);
+      if (!days.has(key)) days.set(key,new Map());
+      days.get(key).set(b[0],b);
+    }
+    for (const [key,values] of days) {
+      const rows=[...values.values()].sort((a,b)=>a[0]-b[0]);
+      const regular=rows.filter(b=>{
+        const clock=marketClock.format(b[0]*1000);
+        return clock>="09:30" && clock<"16:00";
+      });
+      if (!regular.length) continue;
+      const previous=sessions.get(key);
+      if (!previous || regular.at(-1)[0]>previous.end ||
+          (regular.at(-1)[0]===previous.end && regular.length>=previous.count)) {
+        sessions.set(key,{rows,end:regular.at(-1)[0],count:regular.length});
+      }
+    }
+  }
+  return [...sessions.values()].flatMap(s=>s.rows).sort((a,b)=>a[0]-b[0]);
+}
+
 function fourHourBars(source) {
   const groups=[];
   for (const bar of source) {

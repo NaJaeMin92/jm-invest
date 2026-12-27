@@ -1723,7 +1723,7 @@ a.position-identity { color:inherit; text-decoration:none; }
 }
 
 #wave-picker:not([hidden]) {display:flex;align-items:center;gap:5px;padding:0 7px 4px;overflow-x:auto;flex:none}
-#wave-picker span {color:var(--sub);font-size:11px;padding-inline:3px}
+#wave-picker span {flex:none;white-space:nowrap;color:var(--sub);font-size:11px;padding-inline:3px}
 #wave-picker button {flex:none;padding:0 9px;min-height:34px;font-size:12px;font-weight:600;color:var(--sub);background:#162234;border:1px solid #304154;border-radius:10px;white-space:nowrap;touch-action:manipulation}
 #wave-picker button[aria-pressed=true] {color:var(--wave);border-color:color-mix(in srgb,var(--wave) 55%,transparent);background:color-mix(in srgb,var(--wave) 14%,#101b2b)}
 #wave-picker button::before {content:"✓ ";font-size:10px;visibility:hidden}

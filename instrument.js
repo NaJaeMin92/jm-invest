@@ -1,6 +1,6 @@
 import {savedTime} from "./assets/device-cache.js?v=162";
 import {trendStyles,historicalDiagonals,horizontalLevels} from "./assets/chart-trends.js?v=116";
-import {aggregate, prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=161";
+import {aggregate, mergeHourly, prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=162";
 import {setupStockTrades} from "./assets/stock-trades.js?v=162";
 import {setupExecutionFlags} from "./chart-executions.js?v=144";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
@@ -9,7 +9,7 @@ import {setupChartTools} from "./chart-tools.js?v=104";
 import {orderKinds, needsPrice, populateKinds} from "./orders.js?v=83";
 
 const get = id => document.getElementById(id);
-const savedQuotes = new Set("ANT SKHY SPCX MRVL BZMAIN CLMAIN AAL UAL DAL NVDA AMZN SOXX".split(" "));
+const savedQuotes = new Set("ANT SKHY SPCX MRVL BZMAIN CLMAIN AAL UAL DAL NVDA AMZN SOXX SOXL".split(" "));
 const cache = new Map();
 export function publicQuote(symbol) {
   if (!savedQuotes.has(symbol)) return Promise.resolve(null);
@@ -1007,31 +1007,31 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     chartStatus.hidden=Boolean(chart);
     if (!chart) chartStatus.textContent="4시간봉을 구성할 정규장 시간봉이 없습니다.";
     get("stock-time").textContent=chart
-      ? "4시간봉 · "+intradayStamp.format(chart.bars.at(-1)[0]*1000)+" ET 시작" : "";
+      ? (quote.cachedAt?"저장 시세 · ":"")+intradayStamp.format(chart.bars.at(-1)[0]*1000)+" ET 시작" : "";
   }
   async function refreshHours(symbol,id,signal) {
     try {
       const response=await loadChart(symbol,"hour",null,signal);
       if (id!==quoteRequest || current!==symbol || !response?.bars?.length || !quote) return;
       const recent=aggregate(response.bars,"fourHour");
-      const previous=aggregate(quote.hourly??[],"fourHour");
-      if (!recent.length || recent.at(-1)[0]<previous.at(-1)?.[0]) return;
-      const first=response.bars[0][0];
-      quote.hourly=[...(quote.hourly??[]).filter(b=>b[0]<first),...response.bars];
+      if (!recent.length) return;
+      quote.hourly=mergeHourly(quote.hourly,response.bars);
       // The dated broker endpoint returns one trading session per request.
-      // Retain cached history and extend short series by up to five real sessions.
+      // Request enough sessions to reach the 20-bar minimum on short feeds.
       const hourly=quote.hourly;
-      if (aggregate(hourly,"fourHour").length<60) {
-        const firstDay=tradingDate.format(aggregate(hourly,"fourHour")[0][0]*1000);
+      const currentBars=aggregate(hourly,"fourHour");
+      if (currentBars.length<60) {
+        const firstDay=tradingDate.format(currentBars[0][0]*1000);
+        const sessions=Math.max(5,Math.ceil((22-currentBars.length)/2));
         const prior=quote.daily.map(b=>new Date(b[0]*1000).toISOString().slice(0,10))
-          .filter(day=>day<firstDay).slice(-5).reverse();
+          .filter(day=>day<firstDay).slice(-sessions).reverse();
         const extra=[];
         for (const day of prior) {
           if (id!==quoteRequest || current!==symbol || signal.aborted) return;
           try {
             const part=await loadChart(symbol,"hour",null,signal,day);
             const bars=part?.bars?.filter(b=>tradingDate.format(b[0]*1000)===day && b[0]<hourly[0][0]);
-            if (!bars?.length) break;
+            if (!bars?.length) continue;
             extra.unshift(...bars);
           } catch { break; }
         }
@@ -1158,17 +1158,19 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     const signal = historyAbort.signal;
     let message = "Chart unavailable";
     try {
-      const snapshot = await readSnapshot(symbol,"chart");
+      const [snapshot,hourSnapshot,saved]=await Promise.all([
+        readSnapshot(symbol,"chart").catch(()=>null),readSnapshot(symbol,"intraday:hour").catch(()=>null),publicQuote(symbol)
+      ]);
       if (id !== quoteRequest) return;
-      if (snapshot?.data?.daily?.length && (!quote || !quote.fromKiwoom && !quote.cachedAt)) {
-        quote = {...snapshot.data,cachedAt:snapshot.at};
-        renderQuote();
-      }
-      const saved = await publicQuote(symbol);
-      if (id !== quoteRequest) return;
-      if (saved && !quote) {
-        quote = saved.asOf ? {...saved,cachedAt:saved.asOf*1000} : saved;
-        renderQuote();
+      const stored=snapshot?.data;
+      const hourly=mergeHourly(saved?.hourly,stored?.hourly,hourSnapshot?.bars,quote?.hourly);
+      if (!quote || !quote.fromKiwoom && !quote.cachedAt) {
+        const preferStored=stored?.daily?.length && (!saved || stored.daily.at(-1)[0]>=saved.daily.at(-1)[0]);
+        if (preferStored || saved) {
+          quote=preferStored?{...stored,hourly,cachedAt:snapshot.at}:
+            {...saved,hourly,cachedAt:saved.asOf*1000};
+          renderQuote();
+        }
       }
       if (canLoadChart()) {
         const result = await loadChart(symbol, "day", null, signal);
@@ -1178,7 +1180,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
         let before = cached?.asOf === asOf ? null : result.before;
         let bars = mergeDaily(cached?.asOf === asOf ? cached.bars : snapshot?.data?.daily ?? saved?.daily, result.daily);
         if (quote?.cachedAt) executions.reset();
-        quote = {...saved, ...result, hourly:result.hourly??quote?.hourly??saved?.hourly, daily:bars, fromKiwoom:!result.source};
+        quote = {...saved, ...result, hourly:mergeHourly(hourly,result.hourly), daily:bars, fromKiwoom:!result.source};
         if (quote.fromKiwoom) void refreshHours(symbol,id,signal);
         renderQuote(Boolean(chart));
         const at=Date.now();

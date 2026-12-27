@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {aggregate,isIntraday,prepareChart} from "../instrument-chart.js";
+import {readFileSync} from "node:fs";
+import {aggregate,isIntraday,prepareChart,mergeHourly} from "../instrument-chart.js";
 import {executionGroups} from "../chart-executions.js";
 import {findElliottWavesByFrame,waveOptions} from "../chart-tools.js";
 
@@ -33,4 +34,25 @@ test("4h execution flags use the afternoon candle up to the regular close",()=>{
   const groups=executionGroups({bars:[candle(t,1),candle(t+14400,2)],frame:"fourHour",start:0,end:1},
     [0,14399,14400,23399,23400,24000].map(seconds=>({time:t+seconds,side:"buy"})));
   assert.deepEqual(groups.map(g=>[g.index,g.records.length]),[[0,2],[1,2]]);
+});
+
+test("SOXL snapshot provides enough intraday history without sign-in or cached hours",()=>{
+  const quote=JSON.parse(readFileSync(new URL("../assets/quotes/SOXL.json",import.meta.url)));
+  const hourly=mergeHourly(quote.hourly,undefined,[]);
+  const fourHour=aggregate(hourly,"fourHour");
+  assert.ok(fourHour.length>=20);
+  assert.equal(findElliottWavesByFrame({fourHour}).fourHour.insufficientBars,false);
+  assert.ok(fourHour.every((b,i)=>!i || b[0]>fourHour[i-1][0]));
+  assert.equal(Math.floor(fourHour.at(-1)[0]/86400),Math.floor(quote.daily.at(-1)[0]/86400));
+});
+
+test("partial cached hours cannot discard prior sessions or double-count overlapping feeds",()=>{
+  const t=stamp("2026-11-18T14:30Z");
+  const session=Array.from({length:7},(_,i)=>candle(t+i*3600,100+i));
+  const next=session.map(([time,...rest])=>[time+86400,...rest]);
+  const stored=next.slice(0,2);
+  const latest=candle(t+2*86400,109);
+  assert.deepEqual(mergeHourly([...session,...next],stored,[latest,latest]),[...session,...next,latest]);
+  const refreshed=next.map(b=>[...b.slice(0,5),500]);
+  assert.deepEqual(mergeHourly([...session,...next],refreshed),[...session,...refreshed]);
 });
