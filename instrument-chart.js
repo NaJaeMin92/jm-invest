@@ -1,6 +1,6 @@
 import {chartTrends, trendStyles} from "./assets/chart-trends.js?v=82";
 import {study} from "./technical-indicators.js?v=76";
-import {renderAnnotations} from "./chart-annotations.js?v=60";
+import {renderAnnotations} from "./chart-annotations.js?v=61";
 
 // Bars are ordered [timestamp, open, high, low, close, volume].
 export function isIntraday(interval) {
@@ -43,7 +43,7 @@ function rsi(values) {
   });
 }
 
-export const visibleBars = 55;
+export const visibleBars = 35;
 
 export function elliottViewport(bars, candidate) {
   const first=bars.findIndex(bar=>bar[0]===candidate.start);
@@ -96,7 +96,7 @@ export function drawChart(canvas, chart, frame, start, options) {
   const shown = bars.slice(start, end);
   const forecast = options.layers.drawings && options.forecast?.startTime === shown.at(-1)?.[0] &&
     options.forecast.endTime > shown.at(-1)[0] ? options.forecast : null;
-  const forecastBars = forecast ? Math.max(forecast.plotBars, Math.ceil(shown.length*.32)) : 0;
+  const forecastBars = forecast ? Math.max(8,Math.ceil(shown.length*.42)) : 0;
   const priceBars = options.type === "heikin"
     ? (chart.heikin ??= heikinAshi(bars)).slice(start, end) : shown;
   const lower = options.lower === "none" ? null : study(chart, options.lower);
@@ -133,7 +133,7 @@ export function drawChart(canvas, chart, frame, start, options) {
   }
   const top = 35 + guideRows.length * 13;
   const isRsi = options.lower === "RSI";
-  const indicatorAxis = isRsi ? h - Math.max(120, Math.min(165, w * .28)) : lower ? h * .73 : h - 19;
+  const indicatorAxis = isRsi ? h - Math.max(96, Math.min(150, h * .245)) : lower ? h * .73 : h - 19;
   const axis = indicatorAxis - 14;
   const bottom = options.layers.volume ? axis - 29 : axis - 4;
   const comparison = matchingCloses(shown, options.compare, frame);
@@ -149,8 +149,12 @@ export function drawChart(canvas, chart, frame, start, options) {
   }
   for (const bar of priceBars) { include(bar[2]); include(bar[3]); }
   normalized.forEach(include);
-  for (const overlay of overlayLines) overlay.values.forEach(include);
-  for (const value of forecast?.prices ?? []) include(value);
+  // Fit to the visible candles unless the user asks to see every overlay.
+  if (options.fullScale) {
+    for (const overlay of overlayLines) overlay.values.forEach(include);
+    for (const value of forecast?.prices ?? []) include(value);
+  }
+  const croppedForecast=forecast?.prices.some(value=>value<rawLow || value>rawHigh);
   const logarithmic = options.log && rawLow > 0;
   const units = logarithmic ? Math.log : value => value;
   const margin=rawHigh===rawLow ? (logarithmic ? .005 : Math.max(rawLow*.005,.0001)) : (units(rawHigh)-units(rawLow))*.045;
@@ -320,7 +324,12 @@ export function drawChart(canvas, chart, frame, start, options) {
       label("Base " + shown[0][4].toFixed(2),pad,baseline-4,"#aab8d0");
     } else line(points,"#68b7ff",1.6);
   }
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(pad,top,width-pad,bottom-top);
+  ctx.clip();
   for (const overlay of overlayLines) line(pointsFor(overlay.values,y),overlay.color);
+  ctx.restore();
   if (options.overlays.includes("VP")) {
     const bins = Array(15).fill(0);
     for (const bar of shown) {
@@ -452,7 +461,7 @@ export function drawChart(canvas, chart, frame, start, options) {
   }
   let barIndex;
   return {
-    point, step, width, pad,
+    point, step, width, pad, croppedForecast,
     inspect(clientX,clientY) {
       const bounds=canvas.getBoundingClientRect();
       const px=clientX-bounds.left, py=clientY-bounds.top;

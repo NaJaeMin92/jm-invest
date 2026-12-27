@@ -84,6 +84,7 @@ export function renderAnnotations(ctx, drawings, view, selected) {
     ctx.setLineDash([]);
     reference.points.slice(1).forEach((p,i)=>{
       const x=view.xAt(p.time),y=view.y(p.price);
+      if (y<view.top || y>view.bottom) return;
       const text=p.wave===5?"5파 끝":p.wave+"→"+(p.wave+1);
       const w=ctx.measureText(text).width+6;
       const cx=Math.min(view.width-w/2,Math.max(w/2,x));

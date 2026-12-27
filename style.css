@@ -427,7 +427,7 @@ body.instrument-open { overflow:hidden; }
 #stock-frames button,.frame-bar > button { min-height:40px; white-space:nowrap; padding:0 6px; font-weight:600; font-size:14px; }
 #stock-frames [aria-pressed=true] { background:#3889f1; border-radius:6px; min-height:24px; margin-block:7px; }
 .frame-bar > button { font-size:21px; color:#b5bfd5; margin-left:auto; }
-#chart-test-actions:not([hidden]) { position:absolute; z-index:3; top:44px; left:8px; }
+#chart-test-actions:not([hidden]) { display:flex; flex-wrap:wrap; gap:5px; padding:4px 8px; }
 #chart-test-actions button { min-height:32px; padding:4px 9px; border:1px solid #7350a2; border-radius:9px; background:#30224bf2; color:#ecd8ff; box-shadow:0 3px 10px #050b1680; font-size:12px; font-weight:650; white-space:nowrap; }
 .elliott-summary { color:#d5b9ff; font-weight:650; }
 .elliott-timeframes { display:grid; gap:10px; }
@@ -1566,7 +1566,7 @@ a.position-identity { color:inherit; text-decoration:none; }
 }
 #stock-detail #market-chart:not([hidden]) {
   flex:1 0 auto;
-  height:clamp(195px,54vw,320px);
+  height:clamp(360px,58dvh,700px);
   aspect-ratio:auto;
 }
 #stock-detail.expanded #chart-area { width:100%; margin:0 auto; }
@@ -1593,3 +1593,6 @@ a.position-identity { color:inherit; text-decoration:none; }
 
 .trade-page[data-keyboard-open] #bottom-nav { visibility:hidden; }
 #chart-test-actions #chart-elliott-detail[aria-pressed="true"] { background:#103d39; color:#69f4d5; border-color:#4ee6c4; }
+
+#chart-test-actions #chart-scale { margin-left:auto; background:#192f45; border-color:#396184; color:#bfe2ff; }
+#chart-test-actions #chart-scale[aria-pressed="true"] { background:#244f72; color:white; }
