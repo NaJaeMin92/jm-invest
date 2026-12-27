@@ -1,4 +1,5 @@
-import {tradeEvidence} from "./assets/trade-evidence.js?v=1";
+import {loadWatchSentiment} from "./market-panels.js?v=104";
+import {tradeEvidence} from "./assets/trade-evidence.js?v=2";
 import {defaultRsiLevels, indicatorNames, signalsAt, study} from "./technical-indicators.js?v=76";
 
 const get = id => document.getElementById(id);
@@ -494,7 +495,7 @@ function removeTestDrawings() {
   } catch { /* Browser storage may be unavailable. */ }
 }
 
-export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparison,getCalendar,getEvidenceChart,priceGuides,getElliottFrames,getFinerBars,selectElliottFrame}) {
+export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparison,getEvidenceChart,priceGuides,getElliottFrames,getFinerBars,selectElliottFrame}) {
   const dialog = get("chart-tool-dialog"), body = get("chart-tool-body"), task = get("chart-task");
   const noteStatus = get("chart-tool-status"), canvas = get("market-chart"), secondCanvas = get("secondary-market-chart");
   removeTestDrawings();
@@ -817,41 +818,50 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
   dialog.addEventListener("close",()=>{compareRequest+=1;});
 
   const evidenceButton=get("chart-evidence");
-  let evidence,requestVersion=0;
+  let evidence;
   function showEvidence() {
     body.replaceChildren();
     if (!evidence) {
       body.append(element("p","분석할 시세가 부족합니다."));
       return;
     }
-    const {label,tone,rows,caption,score}=evidence;
+    const {label,tone,rows,caption}=evidence;
     const header=element("div","");
     header.className="evidence-header";
     header.dataset.tone=tone;
     header.append(element("strong",label),element("span",caption));
     body.append(header);
-    const summary=element("div","");
-    summary.className="evidence-score";
-    summary.dataset.tone=score>=2?"green":score<=-2?"red":"orange";
-    summary.textContent="기술 점수 "+(score>0?"+":"")+score+" · "+(score>=2?"상승 우세":score<=-2?"하락 우세":"방향 혼재");
-    body.append(summary);
-    for (const row of rows) {
+    function appendRow(name,text,description) {
       const line=element("div","");
       line.className="evidence-row";
-      line.dataset.tone=row.vote>0?"green":row.vote<0?"red":"orange";
-      line.append(element("strong",row.label),element("span",row.text),
-        element("b",row.label==="주요 일정"?"KST":row.vote>0?"+1":String(row.vote)));
+      const dot=element("i","");
+      dot.className="evidence-dot";
+      dot.setAttribute("role","img");
+      dot.setAttribute("aria-label",description);
+      line.append(element("strong",name),element("span",text),dot);
       body.append(line);
+      return line;
     }
+    for (const row of rows) {
+      const line=appendRow(row.label,row.text,row.vote>0?"상승":row.vote<0?"하락":"중립 또는 자료 부족");
+      line.dataset.tone=row.vote>0?"green":row.vote<0?"red":"orange";
+    }
+    const sentiment=appendRow("Fear & Greed","불러오는 중","시장 심리");
+    sentiment.lastChild.hidden=true;
+    loadWatchSentiment(({rating,saved})=>{
+      sentiment.querySelector("span").textContent=rating ? rating+(saved?" · 저장값":"") : "자료 없음";
+      sentiment.dataset.rating=rating.toLowerCase();
+      sentiment.lastChild.hidden=!rating;
+      sentiment.lastChild.setAttribute("aria-label",rating||"자료 없음");
+    }).catch(()=>{if (!sentiment.dataset.rating) sentiment.querySelector("span").textContent="자료 없음";});
     const rules=element("details","");
-    rules.append(element("summary","색상과 점수 기준"),
-      element("p","첫 예상 구간의 다수 방향, RSI 30~70 안에서 50 대비 방향, 가장 가까운 빗각 기울기, 현재가 2% 이내 지지·저항을 각각 +1, 0, −1로 합산합니다. 숨긴 선도 포함합니다."),
-      element("p","합계 +2 이상은 상승 우세, −2 이하는 하락 우세입니다. 그 외에는 혼재입니다. 시세가 4일을 넘거나 파동·RSI가 부족하면 주황으로 표시합니다."),
-      element("p","오늘부터 3일간 경제지표·금리 결정·해당 종목 실적이 있거나 일정 확인이 7일을 넘으면 주황입니다. 종목별 실적은 잠정 일정일 수 있습니다."));
+    rules.append(element("summary","색상 기준"),
+      element("p","초록은 상승, 빨강은 하락, 주황은 중립 또는 자료 부족입니다. 엘리어트 후보의 첫 예상 방향, RSI 30~70 구간에서 50 대비 위치, 가장 가까운 빗각의 기울기, 현재가 2% 이내 지지·저항을 봅니다. 숨긴 선도 포함합니다."),
+      element("p","상승과 하락의 개수 차이가 두 개 이상이면 우세한 방향을 표시합니다. 시세가 4일을 넘거나 파동·RSI가 부족하면 주황입니다."),
+      element("p","Fear & Greed는 워치리스트와 같은 시장 심리 지표입니다. 종목별 종합 판단에는 포함하지 않습니다."));
     body.append(rules,element("p","규칙에 따른 참고 정보입니다. 수익 확률이나 주문 신호를 뜻하지 않습니다."));
   }
   function updateEvidence() {
-    const version=++requestVersion;
     evidence=null;
     delete evidenceButton.dataset.tone;
     evidenceButton.removeAttribute("aria-label");
@@ -868,15 +878,10 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     const inputs={price:chart.bars[index][4],index,rsi:chart.strength[index],routes,
       guides:priceGuides(chart,interval),asOf};
     const caption=symbol+" · "+elliottFrames.find(([key])=>key===interval)[1]+" · "+new Date(asOf*1000).toISOString().slice(0,10);
-    function apply(calendar) {
-      if (version!==requestVersion) return;
-      evidence={...tradeEvidence({...inputs,calendar}),caption};
-      evidenceButton.dataset.tone=evidence.tone;
-      evidenceButton.setAttribute("aria-label","매매근거 · "+evidence.label);
-      if (dialog.open && section==="evidence") showEvidence();
-    }
-    apply(null);
-    getCalendar(symbol).then(apply,()=>apply({events:[],covered:false}));
+    evidence={...tradeEvidence(inputs),caption};
+    evidenceButton.dataset.tone=evidence.tone;
+    evidenceButton.setAttribute("aria-label","매매근거 · "+evidence.label);
+    if (dialog.open && section==="evidence") showEvidence();
   }
   sections.evidence=showEvidence;
   evidenceButton.onclick=()=>{updateEvidence();open("evidence");};

@@ -352,11 +352,11 @@ button.broker-row:hover { background:#2a2c31; }
 #watch-sentiment-rating::before { content:""; display:inline-block; width:6px; height:6px; margin-right:5px; border-radius:50%; background:currentColor; vertical-align:2px; }
 #stock-chart-sign-in,#stock-quote-retry { min-height:44px; padding:4px 10px; font-size:13px; color:#bde4d5; }
 .frame-bar:has(#stock-frames[hidden]) { display:none; }
-#watch-sentiment-rating[data-rating="extreme fear"] { color:#e66677; }
-#watch-sentiment-rating[data-rating="fear"] { color:#efad72; }
-#watch-sentiment-rating[data-rating="neutral"] { color:#dfd5a1; }
-#watch-sentiment-rating[data-rating="greed"] { color:#9bcba0; }
-#watch-sentiment-rating[data-rating="extreme greed"] { color:#45bcab; }
+:is(#watch-sentiment-rating,.evidence-row)[data-rating="extreme fear"] { color:#e66677; }
+:is(#watch-sentiment-rating,.evidence-row)[data-rating="fear"] { color:#efad72; }
+:is(#watch-sentiment-rating,.evidence-row)[data-rating="neutral"] { color:#dfd5a1; }
+:is(#watch-sentiment-rating,.evidence-row)[data-rating="greed"] { color:#9bcba0; }
+:is(#watch-sentiment-rating,.evidence-row)[data-rating="extreme greed"] { color:#45bcab; }
 .without-charts .mini-chart { visibility:hidden; }
 .watch-status:empty { display:none; }
 .watch-form { margin-block:10px; }
@@ -1703,12 +1703,13 @@ a.position-identity { color:inherit; text-decoration:none; }
 [data-tone=orange] {--signal:#ffb75b}
 #chart-evidence[data-tone] {color:var(--signal);background:color-mix(in srgb,var(--signal) 10%,transparent);font-weight:650}
 .evidence-header,.evidence-row {display:flex;align-items:center;gap:8px;padding:11px 8px;border-bottom:1px solid #ffffff15}
-.evidence-header strong,.evidence-row b,.evidence-score {color:var(--signal)}
-.evidence-score {padding:6px 8px;font-size:13px;font-weight:600}
+.evidence-header strong {color:var(--signal)}
 .evidence-header span,.evidence-row span {font-size:12px;line-height:1.5;color:#b9cadb}
-.evidence-header span,.evidence-row b {margin-left:auto}
+.evidence-header span {margin-left:auto}
 .evidence-row strong {min-width:64px;font-size:13px}
-.evidence-row b {font-size:12px}
+.evidence-dot {flex:0 0 11px;height:11px;border-radius:50%;background:var(--signal,currentColor);margin-left:auto}
+.evidence-row[data-rating] span {color:inherit}
+.evidence-row[data-rating] strong {color:var(--txt)}
 #chart-tool-dialog[data-section=evidence] summary {padding:10px 6px;font-size:13px;cursor:pointer;color:#c2def6}
 #chart-tool-dialog[data-section=evidence] p {line-height:1.55;color:#aabccc}
 @media(max-width:520px){

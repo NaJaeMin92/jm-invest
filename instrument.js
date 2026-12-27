@@ -5,7 +5,7 @@ import {setupStockTrades} from "./assets/stock-trades.js?v=162";
 import {setupExecutionFlags} from "./chart-executions.js?v=143";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
 
-import {setupChartTools} from "./chart-tools.js?v=99";
+import {setupChartTools} from "./chart-tools.js?v=100";
 import {orderKinds, needsPrice, populateKinds} from "./orders.js?v=83";
 
 const get = id => document.getElementById(id);
@@ -72,7 +72,7 @@ function mergeDaily(oldBars, newBars) {
   return [...days.values()].sort((a,b) => a[0] - b[0]);
 }
 
-export function setupInstrument({getCalendar,isSignedIn,search,nameFor,readList,saveList,orders,readPositionSnapshot,subscribeOrderBook,canLoadChart,loadChart,loadExecutions,readSnapshot,writeSnapshot,signIn}) {
+export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,orders,readPositionSnapshot,subscribeOrderBook,canLoadChart,loadChart,loadExecutions,readSnapshot,writeSnapshot,signIn}) {
   const dialog=get("stock-detail"), canvas=get("market-chart");
   const executions = setupExecutionFlags(async (symbol,from,to,signal,grouped)=>{
     const key="flags/"+[from,to,grouped].join("/");
@@ -573,7 +573,6 @@ export function setupInstrument({getCalendar,isSignedIn,search,nameFor,readList,
   let geometry;
   const tools = setupChartTools({
     redraw:draw, moveTo, getView:()=>({start,windowSize}), alternatives:[...savedQuotes],
-    getCalendar,
     getEvidenceChart(interval) {
       if (!quote?.daily?.length) return {};
       return {chart:frame===interval?chart:prepareChart(quote.daily,interval),asOf:quote.daily.at(-1)[0]};

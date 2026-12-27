@@ -191,19 +191,5 @@ export function setupCalendar({getWatchlist, getHoldings, deviceCache}) {
     render();
     return request;
   }
-  async function forSymbol(symbol) {
-    await refresh();
-    const macro=(data.macro?.events??[]).flatMap(event=>{
-      const when=calendarWhen(event);
-      return when && macroNames[event.series]?[{...event,when,title:event.series}]:[];
-    });
-    const earnings=personalEarnings(data.earnings?.events??[],[symbol],[]);
-    const coverage=data.earnings?.coverage;
-    const today=kst.format(Date.now()),until=kst.format(Date.now()+2*86400000);
-    const covered=!failed.size && coverage?.from<=today && coverage?.through>=until &&
-      macro.some(e=>e.when.last>=until);
-    const checked=Math.min(...[data.macro,data.earnings].map(d=>Date.parse(d?.lastSuccessfulAt||d?.updatedAt)));
-    return {events:[...macro,...earnings],checked,covered};
-  }
-  return {refresh,forSymbol};
+  return {refresh};
 }
