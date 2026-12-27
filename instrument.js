@@ -718,6 +718,53 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     if (id!=null && area.hasPointerCapture(id)) area.releasePointerCapture(id);
     area.classList.remove("dragging");
   }
+  function zoomChart(size,index,anchor) {
+    const count=tools.replayEnd() ?? chart.bars.length;
+    const nextSize=Math.min(count,Math.max(8,Math.round(size)));
+    const nextStart=Math.max(0,Math.min(count-nextSize,Math.round(index-anchor*nextSize)));
+    if (nextSize===windowSize && nextStart===start) return;
+    windowSize=nextSize;
+    start=nextStart;
+    lastStart=Math.max(0,chart.bars.length-windowSize);
+    area.classList.toggle("pannable",lastStart>0);
+    draw();
+  }
+  function desktopAnchor(event) {
+    const size=Math.min(windowSize,(tools.replayEnd() ?? chart.bars.length)-start);
+    const x=event.clientX-canvas.getBoundingClientRect().left-geometry.pad;
+    const anchor=Math.max(0,Math.min(1,x/(geometry.step*size)));
+    return {size,anchor,index:start+anchor*size};
+  }
+  let gesture=null, wheelRemainder=0, lastWheel=-Infinity;
+  // Chrome and Firefox send trackpad pinches as Ctrl+wheel. Safari sends GestureEvents.
+  canvas.addEventListener("wheel",event=>{
+    if (!chart || !geometry || drag || pinch || !event.deltaY ||
+        Math.abs(event.deltaX)>Math.abs(event.deltaY)) return;
+    event.preventDefault();
+    if (gesture) return;
+    const {size,index,anchor}=desktopAnchor(event);
+    const unit=event.deltaMode===1?16:event.deltaMode===2?canvas.clientHeight:1;
+    const delta=event.deltaY*unit*(event.ctrlKey ? 0.01 : 0.0025);
+    if (event.timeStamp-lastWheel>180 || wheelRemainder*delta<0) wheelRemainder=0;
+    lastWheel=event.timeStamp;
+    const target=(size+wheelRemainder)*Math.exp(Math.max(-.45,Math.min(.45,delta)));
+    zoomChart(target,index,anchor);
+    wheelRemainder=Math.abs(target-windowSize)<.5?target-windowSize:0;
+  },{passive:false});
+  canvas.addEventListener("gesturestart",event=>{
+    if (!chart || !geometry || drag || pinch || touchPoints.size) return;
+    event.preventDefault();
+    gesture=desktopAnchor(event);
+  },{passive:false});
+  canvas.addEventListener("gesturechange",event=>{
+    if (!gesture || !chart || !(event.scale>0)) return;
+    event.preventDefault();
+    zoomChart(gesture.size/event.scale,gesture.index,gesture.anchor);
+  },{passive:false});
+  canvas.addEventListener("gestureend",event=>{
+    if (gesture) event.preventDefault();
+    gesture=null;
+  },{passive:false});
   function pinchGeometry() {
     const [first, second] = [...touchPoints.values()];
     const bounds = area.getBoundingClientRect();
@@ -782,15 +829,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
       touchPoints.set(event.pointerId, {x:event.clientX, y:event.clientY});
       if (pinch && chart && touchPoints.size === 2) {
         const {distance, anchor} = pinchGeometry();
-        const count = tools.replayEnd() ?? chart.bars.length;
-        const max = count;
-
-        windowSize = Math.max(Math.min(8, max), Math.min(max,
-          Math.round(pinch.windowSize * pinch.distance / Math.max(1, distance))));
-        lastStart = Math.max(0, chart.bars.length - windowSize);
-        start = Math.max(0, Math.min(count - windowSize, Math.round(pinch.index - anchor * windowSize)));
-        area.classList.toggle("pannable", lastStart > 0);
-        draw();
+        zoomChart(pinch.windowSize*pinch.distance/Math.max(1,distance),pinch.index,anchor);
         return;
       }
     }
@@ -828,6 +867,8 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     chart = source?.length ? prepareChart(source, frame) : null;
     get("trend-menu").hidden = !chart;
     if (!preserve) windowSize = visibleBars;
+    gesture=null;
+    wheelRemainder=0;
     touchPoints.clear();
     pinch = null;
     lastStart = Math.max(0, (chart?.bars.length || 0) - windowSize);
