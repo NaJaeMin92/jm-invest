@@ -1706,3 +1706,9 @@ a.position-identity { color:inherit; text-decoration:none; }
 .wave-options [data-match=partial] {color:#ffd097}
 .wave-options [data-match=opposite] {color:#ff9ea6}
 .wave-options button[aria-pressed=true] strong::before {content:"✓ ";color:#7ce0bd}
+
+@media(max-width:480px){
+  .stock-view-row {padding-inline:4px;gap:3px}
+  .stock-view-row .stock-view-picker {padding:2px}
+  .stock-view-row .stock-view-picker button {padding-inline:clamp(2px,calc(6vw - 17px),10px);font-size:clamp(10.5px,3.1vw,13px);letter-spacing:-.05em;min-height:40px}
+}

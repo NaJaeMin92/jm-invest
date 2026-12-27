@@ -119,6 +119,11 @@ export function drawChart(canvas, chart, frame, start, options) {
   const pad = 8, width = w-axisWidth;
   const guideLegend = Object.entries(trendStyles).filter(([key])=>options.trends?.[key])
     .map(([key,style])=>({key,...style,label:key==="support"?"지지선":style.label}));
+  if (options.layers.drawings) {
+    for (const mark of options.drawings??[]) {
+      if (mark.waveLabel) guideLegend.push({key:"wave",color:mark.color,label:mark.waveLabel});
+    }
+  }
   const guideRows = [];
   let guideX = pad;
   for (const guide of guideLegend) {
@@ -471,10 +476,14 @@ export function drawChart(canvas, chart, frame, start, options) {
       return x(low-start);
     };
     const visible=options.drawings.filter(mark=>!mark.forecast || forecast);
+    const paths=new Set(options.drawings.map(d=>d.forecast).filter(f=>f?.color));
+    for (const path of paths) {
+      visible.unshift({type:"polyline",points:path.anchors,color:path.color,detail:true});
+    }
     const history=options.forecast?.anchors;
     if (history?.length>1) {
-      const color="#d3a1ff";
-      visible.unshift({type:"polyline",points:history,color,detail:true});
+      const color=options.forecast.color??"#d3a1ff";
+      if (!paths.size) visible.unshift({type:"polyline",points:history,color,detail:true});
       history.slice(0,-1).forEach((point,i)=>visible.push({
         type:"note",points:[point],text:i?i+"파":"시작",color,detail:true
       }));

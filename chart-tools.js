@@ -461,6 +461,32 @@ export function waveOptions(frames) {
   return pools;
 }
 
+// One shared future time axis per interval. Each count keeps its own historical pivots.
+export function allWaveMarks(pool,completed) {
+  const colors=["#53d8ff","#ffb65e","#6ce1aa","#ff8d9c","#beabff","#f4db67"];
+  const endTime=Math.max(...pool.flatMap(c=>c.scenarios.map(r=>r.points.at(-1).time)));
+  const marks=pool.flatMap(({scenarios},index)=>{
+    const base=scenarios[0],color=colors[index%colors.length];
+    const forecast={anchors:[...base.anchors,base.points[0]],startTime:base.points[0].time,endTime,color};
+    return scenarios.map(({points,name},i)=>({
+      type:"polyline",points,name,elliott:true,detail:true,forecast,
+      waveLabel:i?null:(index+1)+"번 "+base.activeWave+"파"+(legUp(base)?"↑":"↓"),
+      color:i?color+"88":color,style:i?"dot":"dash",showTransitions:!index && !i
+    }));
+  });
+  if (completed && !pool.some(c=>c.scenarios[0].activeWave==="A")) {
+    marks.push({type:"polyline",points:completed.points,elliott:true,detail:true,
+      color:"#f4db67",waveLabel:"5파 완료"});
+  }
+  return marks;
+}
+
+function frameWaveMarks(frames) {
+  const pools=waveOptions(frames);
+  const completed=findElliottWavesByFrame(frames);
+  return Object.fromEntries(viewKeys.map(key=>[key,allWaveMarks(pools[key],completed[key].candidates[0])]));
+}
+
 export function selectedViews(frames,pools,selection) {
   const result={},parents=[];
   for (const key of viewKeys) {
@@ -741,7 +767,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
         body.append(element("h4",heading),list);
       }
       function removeDrawing(clear) {
-        if (clear) saved = [];
+        if (clear) { saved = []; setAllWaves(null); }
         else saved.pop();
         selectedDrawing = null;
         store();update();
@@ -816,7 +842,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     section = next;
     dialog.dataset.section = next;
     get("chart-tool-title").textContent = toolbox[next] || (next === "types" ? "Line Type"
-      : next === "elliott" ? "엘리어트 파동" : "Chart Toolbox");
+      : next === "elliott" ? "엘리어트분석" : "Chart Toolbox");
     body.replaceChildren();
     if (!["types","root","elliott"].includes(next)) body.append(button("‹ Toolbox",()=>render("root")));
     sections[next]();
@@ -839,6 +865,44 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
   dialog.addEventListener("cancel",event=>event.stopPropagation());
   dialog.addEventListener("close",()=>{compareRequest+=1;});
 
+  const allButton=get("chart-elliott-all");
+  let allWaves=null;
+  function setAllWaves(marks) {
+    allWaves=marks;
+    allButton.setAttribute("aria-pressed",String(Boolean(allWaves)));
+  }
+  allButton.onclick=async()=>{
+    if (allWaves) {
+      setAllWaves(null);
+      message="";
+      update();
+      return;
+    }
+    const frames=getElliottFrames?.();
+    const pools=frames && frameWaveMarks(frames);
+    const target=pools && [frame,"day","week","month"].find(key=>pools[key]?.length);
+    if (!target) {
+      message="일·주·월봉에 현재 표시할 파동 후보가 없습니다.";
+      update();
+      return;
+    }
+    allButton.disabled=true;
+    try {
+      const owner=symbol;
+      const start=Math.min(...pools[target].map(m=>(m.forecast?.anchors??m.points)[0].time));
+      await selectElliottFrame(target,{start,end:frames[target].at(-1)[0]});
+      if (symbol!==owner || frame!==target || !series) return;
+      options.layers.drawings=true;
+      forecastBands=true;
+      setAllWaves(pools);
+      stopMode();
+    } catch (error) {
+      message=error.message;
+      update();
+    } finally {
+      allButton.disabled=false;
+    }
+  };
   const detailButton=get("chart-elliott-detail");
   let detailsOn=false,forecastBands=true;
   function activeOverlays(forecast) {
@@ -861,7 +925,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     if (!series) return;
     setDetails(!detailsOn);
     if (detailsOn) options.layers.drawings=true;
-    message=!detailsOn?"":detailMarks(saved).length
+    message=!detailsOn?"":detailMarks(allWaves?.[frame]??saved).length
       ? "민트색 점선 · 실제 봉의 세부 변곡점 (조건을 충족한 구간만 번호 표시)"
       : "이 구간에는 확인된 세부 변곡점이 부족합니다.";
     update();
@@ -875,6 +939,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       : current && current.end===m.waveEnd && current.start===m.waveStart));
   }
   function drawElliottCandidate(candidate,index) {
+    setAllWaves(null);
     const colors=["#c45bff","#58d7ff","#ff8cbb","#ffc857","#70dfaa","#ff9070"];
     const color=colors[index%colors.length];
     const identity={waveStart:candidate.start,waveEnd:candidate.end};
@@ -894,6 +959,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     update();
   }
   function drawElliottScenario(routes) {
+    setAllWaves(null);
     const [scenario]=routes;
     const forecast={anchors:[...scenario.anchors,scenario.points[0]],startTime:scenario.points[0].time,endTime:scenario.target.time};
     const marks=routes.map(({points,color,name})=>({
@@ -1203,6 +1269,19 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
   }
   sections.elliott=showElliottCandidates;
   return {
+    waveWindow(key,bars,size,refresh) {
+      if (!allWaves) return size;
+      if (refresh) {
+        const frames=getElliottFrames();
+        setAllWaves(frames && frameWaveMarks(frames));
+        return size;
+      }
+      const marks=allWaves[key];
+      if (!marks?.length) return size;
+      const first=Math.min(...marks.map(m=>(m.forecast?.anchors??m.points)[0].time));
+      const index=bars.findIndex(bar=>bar[0]===first);
+      return index<0?size:Math.max(size,bars.length-index);
+    },
     extendSeries(next) {
       if (replay) {
         const stamp = series.bars[replay.end - 1]?.[0];
@@ -1216,6 +1295,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       comparison = null;
       compareRequest += 1;
       series = next;
+      if (symbol!==nextSymbol) setAllWaves(null);
       symbol = nextSymbol;
       frame = nextFrame;
       setDetails(false);
@@ -1229,8 +1309,10 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     },
     pause:stopTimer,
     chartOptions() {
+      const batch=allWaves?.[frame];
       const marks = replay
         ? saved.filter(mark => mark.points.every(point => point.time <= series.bars[replay.end-1][0]))
+        : batch ? [...saved.filter(m=>!m.elliott),...batch]
         : saved.filter(mark=>!mark.forecast || mark.forecast.startTime===series?.bars.at(-1)?.[0]);
       const forecast=marks.find(mark=>mark.forecast)?.forecast;
       const details=detailsOn && !replay && series ? detailMarks(marks) : [];

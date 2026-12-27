@@ -216,7 +216,7 @@ test("view agreement separates the trend from a corrective move and requires nes
   assert.equal(compareWaveViews({},"day","month").kind,"unknown");
 });
 
-import {waveOptions, selectedViews, compareCandidate} from "../chart-tools.js";
+import {allWaveMarks, waveOptions, selectedViews, compareCandidate} from "../chart-tools.js";
 
 test("alternative counts are distinct from price variations and can be compared independently",()=>{
   const day=candles([110,100,120,110,115]);
@@ -241,4 +241,17 @@ test("a recent completed impulse can provide a separate ABC interpretation",()=>
   assert.deepEqual(correction.scenarios[0].points.slice(1).map(p=>p.wave),["A","B","C"]);
   assert.equal(correction.scenarios[0].direction,"down");
   assert.equal(correction.scenarios[0].anchors.length,6);
+});
+
+test("all counts retain independent histories and share the longest future axis",()=>{
+  const day=candles([110,100,120,110,115]);
+  const pool=waveOptions({day}).day;
+  const marks=allWaveMarks(pool);
+  const routes=pool.flatMap(c=>c.scenarios);
+  assert.deepEqual(marks.map(m=>m.points),routes.map(r=>r.points));
+  assert.equal(new Set(marks.map(m=>m.forecast)).size,pool.length);
+  assert.equal(new Set(marks.filter(m=>m.waveLabel).map(m=>m.color)).size,pool.length);
+  assert.ok(marks.every(m=>m.forecast.endTime===Math.max(...routes.map(r=>r.points.at(-1).time))));
+  assert.equal(marks.filter(m=>m.showTransitions).length,1);
+  assert.deepEqual(allWaveMarks([]),[]);
 });

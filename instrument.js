@@ -1,11 +1,11 @@
 import {savedTime} from "./assets/device-cache.js?v=162";
 import {trendStyles,historicalDiagonals,horizontalLevels} from "./assets/chart-trends.js?v=116";
-import {prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=158";
+import {prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=159";
 import {setupStockTrades} from "./assets/stock-trades.js?v=162";
 import {setupExecutionFlags} from "./chart-executions.js?v=143";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
 
-import {setupChartTools} from "./chart-tools.js?v=96";
+import {setupChartTools} from "./chart-tools.js?v=97";
 import {orderKinds, needsPrice, populateKinds} from "./orders.js?v=83";
 
 const get = id => document.getElementById(id);
@@ -938,6 +938,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     }
     get("trend-menu").hidden = !chart;
     if (!preserve) windowSize = visibleBars;
+    if (chart) windowSize=tools.waveWindow(frame,chart.bars,windowSize,preserve);
     gesture=null;
     wheelRemainder=0;
     touchPoints.clear();
