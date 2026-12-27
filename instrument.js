@@ -5,7 +5,7 @@ import {setupStockTrades} from "./assets/stock-trades.js?v=162";
 import {setupExecutionFlags} from "./chart-executions.js?v=143";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
 
-import {setupChartTools} from "./chart-tools.js?v=100";
+import {setupChartTools} from "./chart-tools.js?v=101";
 import {orderKinds, needsPrice, populateKinds} from "./orders.js?v=83";
 
 const get = id => document.getElementById(id);
@@ -589,6 +589,15 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
       return Object.fromEntries(["day","week","month"].map(interval=>
         [interval,prepareChart(quote.daily,interval).bars]));
     },
+    fitWaveStart(time) {
+      if (!chart) return;
+      const first=chart.bars.findIndex(bar=>bar[0]===time);
+      if (first<0) return;
+      windowSize=Math.max(windowSize,chart.bars.length-first);
+      lastStart=Math.max(0,chart.bars.length-windowSize);
+      start=lastStart;
+      area.classList.toggle("pannable",lastStart>0);
+    },
     async selectElliottFrame(interval,candidate) {
       // Keep the user's zoom. Only widen the window to fit an actual historical wave.
       const size=frame===interval && chart ? windowSize : visibleBars;
@@ -1067,6 +1076,9 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     badge.hidden = !visible;
     badge.textContent = visible ? "(" + signed(sigma) + "σ)" : "";
     badge.title = visible ? label : "";
+    tools.setQuoteSigma(Number.isFinite(sigma)?{
+      value:sigma,text:signed(sigma)+"σ · "+(label==="Weekly Sigma"?"주간 옵션":"20일 종가")
+    }:null);
   }
   function renderQuote(preserve = false) {
     const pct = quote.percent, price = quote.price;
@@ -1166,6 +1178,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     get("stock-name").textContent=nameFor(symbol);
     get("stock-price").textContent = "—";
     get("stock-price").title = "";
+    tools.setQuoteSigma(null);
     get("stock-sigma").hidden = true;
     get("stock-sigma").textContent = "";
     get("stock-change").textContent="";get("stock-time").textContent="Loading quote…";

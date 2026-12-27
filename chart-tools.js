@@ -440,16 +440,30 @@ export function allWaveMarks(pool,completed) {
     const base=scenarios[0],color=colors[index%colors.length];
     const forecast={anchors:[...base.anchors,base.points[0]],startTime:base.points[0].time,endTime,color};
     return scenarios.map(({points,name},i)=>({
-      type:"polyline",points,name,elliott:true,detail:true,forecast,
+      type:"polyline",points,name,elliott:true,detail:true,forecast,candidate:index,
       waveLabel:i?null:(index+1)+"번 "+base.activeWave+"파"+(legUp(base)?"↑":"↓"),
       color:i?color+"88":color,style:i?"dot":"dash",showTransitions:!index && !i
     }));
   });
   if (completed && !pool.some(c=>c.scenarios[0].activeWave==="A")) {
     marks.push({type:"polyline",points:completed.points,elliott:true,detail:true,
-      color:"#f4db67",waveLabel:"5파 완료"});
+      color:"#f4db67",candidate:pool.length,waveLabel:(pool.length+1)+"번 5파 완료"});
   }
   return marks;
+}
+
+// Keep every price variant of a selected count on the same time axis.
+export function selectedWaveMarks(marks,selection=new Set([0])) {
+  const visible=marks.filter(mark=>selection.has(mark.candidate));
+  const forecasts=visible.filter(m=>m.forecast);
+  if (!forecasts.length) return visible;
+  const endTime=Math.max(...forecasts.map(m=>m.points.at(-1).time));
+  const paths=new Map();
+  return visible.map(mark=>{
+    if (!mark.forecast) return mark;
+    if (!paths.has(mark.forecast)) paths.set(mark.forecast,{...mark.forecast,endTime});
+    return {...mark,forecast:paths.get(mark.forecast),showTransitions:mark===forecasts[0]};
+  });
 }
 
 function frameWaveMarks(frames) {
@@ -495,7 +509,7 @@ function removeTestDrawings() {
   } catch { /* Browser storage may be unavailable. */ }
 }
 
-export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparison,getEvidenceChart,priceGuides,getElliottFrames,getFinerBars,selectElliottFrame}) {
+export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparison,getEvidenceChart,priceGuides,getElliottFrames,getFinerBars,fitWaveStart,selectElliottFrame}) {
   const dialog = get("chart-tool-dialog"), body = get("chart-tool-body"), task = get("chart-task");
   const noteStatus = get("chart-tool-status"), canvas = get("market-chart"), secondCanvas = get("secondary-market-chart");
   removeTestDrawings();
@@ -818,7 +832,15 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
   dialog.addEventListener("close",()=>{compareRequest+=1;});
 
   const evidenceButton=get("chart-evidence");
-  let evidence;
+  let evidence,quoteSigma;
+  function renderEvidenceSigma() {
+    const line=body.querySelector(".evidence-sigma");
+    if (!line) return;
+    const {value,text}=quoteSigma??{};
+    line.querySelector("span").textContent=text??"자료 부족";
+    line.dataset.tone=value>=1?"green":value<=-1?"red":"orange";
+    line.lastChild.setAttribute("aria-label",value>=1?"상단":value<=-1?"하단":text?"범위 내":"자료 부족");
+  }
   function showEvidence() {
     body.replaceChildren();
     if (!evidence) {
@@ -846,6 +868,8 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       const line=appendRow(row.label,row.text,row.vote>0?"상승":row.vote<0?"하락":"중립 또는 자료 부족");
       line.dataset.tone=row.vote>0?"green":row.vote<0?"red":"orange";
     }
+    appendRow("시그마","","").classList.add("evidence-sigma");
+    renderEvidenceSigma();
     const sentiment=appendRow("Fear & Greed","불러오는 중","시장 심리");
     sentiment.lastChild.hidden=true;
     loadWatchSentiment(({rating,saved})=>{
@@ -858,7 +882,8 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     rules.append(element("summary","색상 기준"),
       element("p","초록은 상승, 빨강은 하락, 주황은 중립 또는 자료 부족입니다. 엘리어트 후보의 첫 예상 방향, RSI 30~70 구간에서 50 대비 위치, 가장 가까운 빗각의 기울기, 현재가 2% 이내 지지·저항을 봅니다. 숨긴 선도 포함합니다."),
       element("p","상승과 하락의 개수 차이가 두 개 이상이면 우세한 방향을 표시합니다. 시세가 4일을 넘거나 파동·RSI가 부족하면 주황입니다."),
-      element("p","Fear & Greed는 워치리스트와 같은 시장 심리 지표입니다. 종목별 종합 판단에는 포함하지 않습니다."));
+      element("p","시그마는 가격 옆과 같은 값입니다. +1σ 이상은 초록, −1σ 이하는 빨강, 그 사이는 주황입니다. 주간 옵션 기준을 우선하며 없으면 최근 20일 종가를 사용합니다."),
+      element("p","시그마와 워치리스트의 Fear & Greed는 참고용이며 종목별 종합 판단에는 포함하지 않습니다."));
     body.append(rules,element("p","규칙에 따른 참고 정보입니다. 수익 확률이나 주문 신호를 뜻하지 않습니다."));
   }
   function updateEvidence() {
@@ -886,9 +911,41 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
   sections.evidence=showEvidence;
   evidenceButton.onclick=()=>{updateEvidence();open("evidence");};
   const allButton=get("chart-elliott-all");
+  const picker=get("wave-picker");
+  const selections=new Map();
   let allWaves=null;
+  function activeMarks(key) {
+    return allWaves?.[key] && selectedWaveMarks(allWaves[key],selections.get(key));
+  }
+  function renderPicker() {
+    picker.replaceChildren();
+    const choices=allWaves?.[frame]?.filter(m=>m.waveLabel)??[];
+    picker.hidden=!series || !choices.length;
+    if (picker.hidden) return;
+    const selected=selections.get(frame)??new Set([0]);
+    selections.set(frame,selected);
+    picker.append(element("span","후보"));
+    for (const mark of choices) {
+      const id=mark.candidate;
+      const control=button(mark.waveLabel,()=>{
+        if (selected.has(id)) selected.delete(id);
+        else {
+          selected.add(id);
+          options.layers.drawings=true;
+          fitWaveStart((mark.forecast?.anchors??mark.points)[0].time);
+        }
+        control.setAttribute("aria-pressed",String(selected.has(id)));
+        message="";
+        update();
+      },selected.has(id));
+      control.style.setProperty("--wave",mark.color);
+      picker.append(control);
+    }
+  }
   function setAllWaves(marks) {
+    if (!marks) selections.clear();
     allWaves=marks;
+    renderPicker();
     allButton.setAttribute("aria-pressed",String(Boolean(allWaves)));
   }
   allButton.onclick=async()=>{
@@ -910,7 +967,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     allButton.disabled=true;
     try {
       const owner=symbol;
-      const start=Math.min(...pools[target].map(m=>(m.forecast?.anchors??m.points)[0].time));
+      const start=(pools[target][0].forecast?.anchors??pools[target][0].points)[0].time;
       await selectElliottFrame(target,{start,end:frames[target].at(-1)[0]});
       if (symbol!==owner || frame!==target || !series) return;
       options.layers.drawings=true;
@@ -937,6 +994,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
   }
   function detailMarks(marks) {
     const {start,windowSize}=getView();
+    if (allWaves && !marks.some(m=>m.elliott)) return [];
     const bars=series.bars.slice(start,start+windowSize);
     return candidateDetails(bars,marks,getFinerBars(frame));
   }
@@ -948,7 +1006,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     }
     setDetails(!detailsOn);
     if (detailsOn) options.layers.drawings=true;
-    message=detailsOn && !detailMarks(allWaves?.[frame]??saved).length ? "확인된 세부 변곡점이 부족합니다." : "";
+    message=detailsOn && !detailMarks(activeMarks(frame)??saved).length ? "확인된 세부 변곡점이 부족합니다." : "";
     update();
   };
   function currentMarks(marks,bars) {
@@ -1228,6 +1286,10 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
   }
   sections.elliott=showElliottCandidates;
   return {
+    setQuoteSigma(reading) {
+      quoteSigma=reading;
+      if (dialog.open && section==="evidence") renderEvidenceSigma();
+    },
     waveWindow(key,bars,size,refresh) {
       if (!allWaves) return size;
       if (refresh) {
@@ -1235,7 +1297,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
         setAllWaves(frames && frameWaveMarks(frames));
         return size;
       }
-      const marks=allWaves[key];
+      const marks=activeMarks(key);
       if (!marks?.length) return size;
       const first=Math.min(...marks.map(m=>(m.forecast?.anchors??m.points)[0].time));
       const index=bars.findIndex(bar=>bar[0]===first);
@@ -1270,6 +1332,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       if (symbol!==nextSymbol) setAllWaves(null);
       symbol = nextSymbol;
       frame = nextFrame;
+      renderPicker();
       updateEvidence();
       if (!allWaves) setDetails(false);
       detailButton.hidden=!next;
@@ -1282,7 +1345,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     },
     pause:stopTimer,
     chartOptions() {
-      const batch=allWaves?.[frame];
+      const batch=activeMarks(frame);
       const marks = replay
         ? saved.filter(mark => mark.points.every(point => point.time <= series.bars[replay.end-1][0]))
         : batch ? [...saved.filter(m=>!m.elliott),...batch]

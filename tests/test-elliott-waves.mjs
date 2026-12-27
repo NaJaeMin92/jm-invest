@@ -170,7 +170,7 @@ test("drawing a wave keeps zoom and only widens to include its first candle",()=
   assert.deepEqual(elliottViewport(bars,candidate,12),{start:82,windowSize:18});
 });
 
-import {allWaveMarks, waveOptions} from "../chart-tools.js";
+import {allWaveMarks, selectedWaveMarks, waveOptions} from "../chart-tools.js";
 
 test("each timeframe is evaluated independently and in daily-first order",()=>{
   const day=candles([110,100,120,110,115]);
@@ -238,4 +238,19 @@ test("short parent legs use real lower interval pivots only when the interval is
   const [line]=candidateDetails(bars,marks,fine);
   assert.equal(line.color,"blue");
   assert.equal(line.points.length,4);
+});
+
+test("only the first count is on initially, and toggles keep price variants together",()=>{
+  const day=candles([110,100,120,110,115]);
+  const pool=waveOptions({day}).day;
+  const marks=allWaveMarks(pool);
+  const first=selectedWaveMarks(marks);
+  assert.deepEqual(first.map(m=>m.points),pool[0].scenarios.map(r=>r.points));
+  const second=selectedWaveMarks(marks,new Set([1]));
+  assert.deepEqual(second.map(m=>m.points),pool[1].scenarios.map(r=>r.points));
+  assert.equal(second[0].showTransitions,true);
+  assert.equal(second[0].forecast.endTime,Math.max(...second.map(m=>m.points.at(-1).time)));
+  assert.equal(new Set(second.map(m=>m.forecast)).size,1);
+  assert.equal(selectedWaveMarks(marks,new Set([0,1])).length,first.length+second.length);
+  assert.deepEqual(selectedWaveMarks(marks,new Set()),[]);
 });
