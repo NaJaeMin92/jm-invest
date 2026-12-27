@@ -174,8 +174,7 @@ export function drawChart(canvas, chart, frame, start, options) {
   const maximumPrice=shown.reduce((v,b)=>Math.max(v,b[2]),0);
   const convert=options.conversion;
   const normalAxis=Math.max(45,Math.ceil(ctx.measureText(priceText(maximumPrice)).width)+12);
-  const axisWidth=normalAxis+(convert?50:0);
-  const pad = 8, width = w-axisWidth;
+  const pad = 8, width = w-normalAxis;
   const guideLegend=options.trends?.fibonacci?[trendStyles.fibonacci]:[];
   if (options.layers.drawings) {
     for (const mark of options.drawings??[]) {
@@ -186,7 +185,7 @@ export function drawChart(canvas, chart, frame, start, options) {
   let guideX = pad;
   for (const guide of guideLegend) {
     const size = 22 + ctx.measureText(guide.label).width;
-    if (guideX + size > (convert?width:w) - 5) {
+    if (guideX + size > w - 5) {
       guideRows.push([]);
       guideX = pad;
     }
@@ -250,17 +249,18 @@ export function drawChart(canvas, chart, frame, start, options) {
   function convertedLabel(price,py) {
     if (!convert) return;
     const estimated=convert.estimate(price);
-    label(estimated?estimated.toFixed(2):"—",width+normalAxis+3,py,"#69e6c0");
+    ctx.font="10px system-ui";
+    ctx.fillStyle="#69e6c0";
+    ctx.fillText(estimated?"≈"+estimated.toFixed(2):"—",width+4,py+12,normalAxis-5);
   }
-  if (convert) {
-    label("SOXX",width+3,top-5,"#b6b7c3");
-    label("≈SOXL",width+normalAxis+3,top-5,"#69e6c0");
-  }
+  let lastTickY=Infinity;
   for(let tick=Math.ceil(low/interval);tick<=Math.floor(high/interval);tick++){
     const price=logarithmic ? Math.exp(tick*interval) : tick*interval;
     const py=y(price);
     if(options.layers.grid)line([[pad,py],[width,py]],"#30323c");
+    if (convert && (lastTickY-py<25 || py+16>axis || (options.layers.price && Math.abs(py-priceBadgeY)<28))) continue;
     if(!options.layers.price || Math.abs(py-priceBadgeY)>14) {
+      lastTickY=py;
       label(priceText(price),width+4,py+4,"#b6b7c3");
       convertedLabel(price,py+4);
     }

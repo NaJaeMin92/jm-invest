@@ -1243,28 +1243,17 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     targets.style.gridTemplateColumns="auto repeat("+(scenario.points.length-1)+",minmax(0,1fr))";
     targets.append(element("small","예상가"));
     for (const p of scenario.points.slice(1)) targets.append(element("small",p.wave+"파 끝"));
+    const conversion=getConversion();
     for (const route of routes) {
-      for (const text of [route.name,...route.points.slice(1).map(p=>"$"+p.price.toFixed(2))]) {
+      const prices=conversion?.path(route.points);
+      [route.name,...route.points.slice(1).map(p=>"$"+p.price.toFixed(2))].forEach((text,i)=>{
         const cell=element("small",text);
         cell.style.color=route.color;
+        if (prices) cell.append(soxlNote(i===0?"SOXL":soxlPrice(prices[i-1])));
         targets.append(cell);
-      }
+      });
     }
-    const conversion=getConversion();
-    if (conversion) {
-      const note=element("small","SOXL 추정 · 마지막 파동까지 "+conversion.days+"거래일 가정");
-      note.className="soxl-wave-note";
-      targets.append(note);
-      for (const route of routes) {
-        const prices=conversion.path(route.points);
-        for (const text of [route.name,...prices.map(p=>p?"$"+p.toFixed(2):"—")]) {
-          const cell=element("small",text);
-          cell.style.color=route.color;
-          targets.append(cell);
-        }
-      }
-      extra.append(element("small","SOXL은 각 파동의 소요 시간 비율에 따라 일별 경로를 계산합니다. 하루 안의 전환점은 같은 전일 종가를 기준으로 환산합니다."));
-    }
+    if (conversion) extra.append(element("small","SOXL 추정 · 마지막 파동까지 "+conversion.days+"거래일 가정. 파동별 소요 시간에 따라 환산하므로 실제 가격과 다를 수 있습니다."));
     card.append(targets);
     const draw=button("예상경로 그리기",async()=>{
       draw.disabled=true;
@@ -1284,6 +1273,12 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     card.append(draw,extra);
     panel.append(card);
   }
+  const soxlPrice=value=>Number.isFinite(value)?"$"+value.toFixed(2):"—";
+  function soxlNote(text) {
+    const note=element("small",text);
+    note.className="soxl-wave-note";
+    return note;
+  }
   function showElliottCandidates(state) {
     const results=element("div","");
     results.className="elliott-timeframes";
@@ -1298,11 +1293,13 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     const pools=state?.pools??waveOptions(frames);
     const selection=state?.selection??Object.fromEntries(viewKeys.map(key=>[key,0]));
     for (const key of viewKeys) if (!pools[key][selection[key]]) selection[key]=0;
+    const conversion=getConversion();
     function rangeLabel(zone,compact=false) {
       const digits=zone?.low<1?4:2;
       const price=zone?"$"+zone.low.toFixed(digits)+"–"+zone.high.toFixed(digits):"구간 보류";
       const label=element("small",price+(zone&&!compact?" · "+zone.position:""));
       label.className="wave-zone";
+      if (!compact && zone && conversion) label.append(soxlNote("SOXL "+soxlPrice(conversion.estimate(zone.low))+"–"+soxlPrice(conversion.estimate(zone.high))));
       return label;
     }
     function actionLabel(route,bars,zone) {
@@ -1355,6 +1352,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
           <circle cx="${coords[split][0]}" cy="${coords[split][1]}" r="3" fill="#62dabb"/></svg>`;
         const zone=waveActionRange(route,frames[interval]);
         control.append(phase,actionLabel(route,frames[interval],zone),rangeLabel(zone,true),trace,element("small",route.activeWave+"파 끝 예상"),element("b","$"+route.points[1].price.toFixed(2)));
+        if (conversion) control.append(soxlNote("SOXL "+soxlPrice(conversion.path(route.points)[0])));
       } else {
         control.append(element("strong",result.insufficientBars?"시세 부족":result.candidates.length?"5파 완료":"후보 없음"),element("small",result.insufficientBars?result.barCount+" / 20개":result.candidates.length?"조정 검토":"조건 미충족"));
       }

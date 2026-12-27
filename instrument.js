@@ -1,12 +1,12 @@
 import {pairedClose,conversion,matchedCloses} from "./assets/soxl.js?v=1";
 import {savedTime} from "./assets/device-cache.js?v=162";
 import {trendStyles,historicalDiagonals,horizontalLevels} from "./assets/chart-trends.js?v=117";
-import {aggregate, mergeHourly, prepareChart, drawChart, isIntraday, visibleBars, initialWindow, elliottViewport} from "./instrument-chart.js?v=164";
+import {aggregate, mergeHourly, prepareChart, drawChart, isIntraday, visibleBars, initialWindow, elliottViewport} from "./instrument-chart.js?v=165";
 import {setupStockTrades} from "./assets/stock-trades.js?v=162";
 import {setupExecutionFlags} from "./chart-executions.js?v=144";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
 
-import {setupChartTools} from "./chart-tools.js?v=108";
+import {setupChartTools} from "./chart-tools.js?v=109";
 import {orderKinds, needsPrice, populateKinds} from "./orders.js?v=83";
 
 const get = id => document.getElementById(id);
@@ -572,8 +572,9 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
   const touchPoints = new Map();
   let pinch;
   let geometry;
-  const soxlToggle=get("soxl-toggle"),soxlBox=get("soxl-box"),soxlDays=get("soxl-days");
+  const soxlToggle=get("soxl-toggle"),soxlInfo=get("soxl-info"),soxlDays=get("soxl-days");
   const soxlInput=get("soxl-target"),soxlLevels=get("soxl-levels");
+  const conversionEnabled=()=>soxlToggle.getAttribute("aria-pressed")==="true";
   let soxlQuote,converter,actualClose,conversionVersion=0;
   const soxlMoney=value=>Number.isFinite(value)?"$"+value.toFixed(2):"—";
   function showTarget() {
@@ -587,16 +588,15 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     conversionVersion++;
     converter=soxlQuote=actualClose=null;
     soxlToggle.setAttribute("aria-pressed","false");
-    soxlBox.hidden=true;
     soxlInput.value="";
     delete soxlInput.dataset.edited;
     soxlDays.value="1";
-    get("soxl-info").open=false;
+    soxlInfo.open=false;
     soxlLevels.replaceChildren();
     soxlLevels.hidden=true;
   }
   function syncConversion() {
-    if (soxlBox.hidden || current!=="SOXX") return;
+    if (!conversionEnabled() || current!=="SOXX") return;
     const hour=Number(new Intl.DateTimeFormat("en-GB",{timeZone:"America/New_York",hour:"2-digit",hourCycle:"h23"}).format(Date.now()));
     const pair=pairedClose(quote?.daily??[],soxlQuote?.daily??[],hour<16?tradingDate.format(Date.now()):undefined);
     converter=pair?conversion(pair,Number(soxlDays.value)):null;
@@ -611,23 +611,28 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
   soxlInput.oninput=()=>{soxlInput.dataset.edited="true";showTarget();};
   soxlDays.onchange=()=>{syncConversion();draw();};
   dialog.addEventListener("click",event=>{
-    if (!soxlBox.contains(event.target)) get("soxl-info").open=false;
+    if (!soxlInfo.contains(event.target)) soxlInfo.open=false;
   });
+  dialog.addEventListener("cancel",event=>{
+    if (soxlInfo.open) {event.preventDefault();soxlInfo.open=false;soxlToggle.focus();}
+  });
+  soxlInfo.querySelector("summary").onclick=()=>{
+    if (!conversionEnabled()) soxlToggle.click();
+  };
   soxlToggle.onclick=async()=>{
-    if (!soxlBox.hidden) {resetConversion();draw();return;}
+    if (conversionEnabled()) {resetConversion();draw();return;}
     const version=++conversionVersion;
     soxlToggle.setAttribute("aria-pressed","true");
-    soxlBox.hidden=false;
     get("soxl-base").textContent="SOXL 시세 확인 중…";
     const saved=await publicQuote("SOXL");
     if (version!==conversionVersion) return;
     soxlQuote=saved;
-    syncConversion();draw();
+    syncConversion();tools.refreshElliott();draw();
     if (!canLoadChart()) return;
     const [daily,hour]=await Promise.allSettled(["day","hour"].map(key=>loadChart("SOXL",key,null,historyAbort?.signal)));
     if (version!==conversionVersion || current!=="SOXX") return;
     soxlQuote={daily:mergeDaily(saved?.daily,daily.value?.daily),hourly:mergeHourly(saved?.hourly,hour.value?.bars)};
-    syncConversion();draw();
+    syncConversion();tools.refreshElliott();draw();
   };
   function showConvertedLevels(lines,end) {
     const text=converter?lines.map(g=>{
@@ -860,7 +865,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     readout.querySelector("span").textContent="시 "+fmt(o)+"   고 "+fmt(h)+"   저 "+fmt(l)+"   종 "+fmt(c)+"   거래량 "+v.toLocaleString("ko-KR");
     if (converter && actualClose) {
       const matched=actualClose(time);
-      readout.querySelector("span").textContent+="\nSOXL 종가 "+(matched?fmt(matched):"자료 없음");
+      readout.querySelector("span").textContent+=" · SOXL 종가 "+(matched?fmt(matched):"자료 없음");
     }
     const measuring=Boolean(anchor && anchor.bar[0]!==time && anchor.bar[4]>0);
     measureRange.hidden=measureValue.hidden=!measuring;
@@ -1321,7 +1326,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     get("trend-menu").open=false;
     if (trade.open) trade.close();
     resetConversion();
-    soxlToggle.hidden=symbol!=="SOXX";
+    get("soxl-controls").hidden=symbol!=="SOXX";
     current=symbol;stockTrades.reset(symbol);quote=null;weeklyBand=null;sessionDate.value="";
     document.body.classList.add("instrument-open");
     if (!dialog.open) dialog.showModal();
