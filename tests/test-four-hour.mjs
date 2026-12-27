@@ -56,3 +56,17 @@ test("partial cached hours cannot discard prior sessions or double-count overlap
   const refreshed=next.map(b=>[...b.slice(0,5),500]);
   assert.deepEqual(mergeHourly([...session,...next],refreshed),[...session,...refreshed]);
 });
+
+test("paired display filters both short frames before numbering and preserves longer counts",()=>{
+  const {daily:day,hourly}=JSON.parse(readFileSync(new URL("../assets/quotes/SOXX.json",import.meta.url)));
+  const frames={day,fourHour:aggregate(hourly,"fourHour"),week:aggregate(day,"week"),month:aggregate(day,"month")};
+  const raw=waveOptions(frames), shown=waveOptions(frames,{pairedOnly:true});
+  for (const key of ["week","month"]) assert.deepEqual(shown[key].map(c=>c.scenarios),raw[key].map(c=>c.scenarios));
+  for (const [key,other,label,back] of [["fourHour","day","일봉","4시간"],["day","fourHour","4시간","일봉"]]) {
+    const expected=raw[key].filter(c=>c.matches.some(m=>m.startsWith(label)));
+    assert.deepEqual(shown[key].map(c=>c.scenarios),expected.map(c=>c.scenarios));
+    shown[key].forEach((c,i)=>assert.ok(shown[other].some((peer,j)=>
+      c.matches.includes(label+" "+(j+1)+"번") && peer.matches.includes(back+" "+(i+1)+"번"))));
+  }
+  assert.deepEqual(waveOptions({...frames,fourHour:[]},{pairedOnly:true}).day,[]);
+});

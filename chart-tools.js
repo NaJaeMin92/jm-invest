@@ -516,7 +516,9 @@ export function matchingWaves(a,b,days) {
     near(a.points[1].price,b.points[1].price,.01);
 }
 
-export function waveOptions(frames) {
+const needsPair=key=>key==="fourHour" || key==="day";
+
+export function waveOptions(frames,{pairedOnly=false}={}) {
   const pools={};
   for (const key of viewKeys) {
     const bars=frames[key];
@@ -536,6 +538,17 @@ export function waveOptions(frames) {
       if (correction.scenarios.length) choices.set("A",correction);
     }
     pools[key]=[...choices.values()];
+  }
+  // Filter before assigning display numbers so peer references stay reciprocal.
+  if (pairedOnly) {
+    const paired=new Set();
+    for (const short of pools.fourHour) for (const daily of pools.day) {
+      if (matchingWaves(short.scenarios[0],daily.scenarios[0],1)) {
+        paired.add(short);
+        paired.add(daily);
+      }
+    }
+    for (const key of ["fourHour","day"]) pools[key]=pools[key].filter(c=>paired.has(c));
   }
   const days={fourHour:1,day:1,week:7,month:31};
   for (const key of viewKeys) for (const candidate of pools[key]) {
@@ -586,9 +599,9 @@ export function selectedWaveMarks(marks,selection=new Set([0])) {
 }
 
 function frameWaveMarks(frames) {
-  const pools=waveOptions(frames);
+  const pools=waveOptions(frames,{pairedOnly:true});
   const completed=findElliottWavesByFrame(frames);
-  return Object.fromEntries(viewKeys.map(key=>[key,allWaveMarks(pools[key],completed[key].candidates[0])]));
+  return Object.fromEntries(viewKeys.map(key=>[key,allWaveMarks(pools[key],needsPair(key)?null:completed[key].candidates[0])]));
 }
 
 function transitionText(point) {
@@ -1324,7 +1337,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
       return;
     }
     const analyzed=state?.analyzed??findElliottWavesByFrame(frames);
-    const pools=state?.pools??waveOptions(frames);
+    const pools=state?.pools??waveOptions(frames,{pairedOnly:true});
     const selection=state?.selection??Object.fromEntries(viewKeys.map(key=>[key,0]));
     for (const key of viewKeys) if (!pools[key][selection[key]]) selection[key]=0;
     const conversion=getConversion();
@@ -1360,7 +1373,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     }
     results.append(choices,detail);
     for (const [interval,label] of elliottFrames) {
-      const result=analyzed[interval];
+      const result=needsPair(interval)?{...analyzed[interval],candidates:[]}:analyzed[interval];
       const currentScenario=pools[interval][selection[interval]]??{scenarios:[]};
       const panel=element("section","");
       panel.className="elliott-timeframe";
@@ -1389,7 +1402,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
         control.append(phase,actionLabel(route,frames[interval],zone),rangeLabel(zone,true),trace,element("small",route.activeWave+"파 끝 예상"),element("b","$"+route.points[1].price.toFixed(2)));
         if (conversion) control.append(soxlNote("SOXL "+soxlPrice(conversion.path(route.points)[0])));
       } else {
-        control.append(element("strong",result.insufficientBars?"시세 부족":result.candidates.length?"5파 완료":"후보 없음"),element("small",result.insufficientBars?result.barCount+" / 20개":result.candidates.length?"조정 검토":"조건 미충족"));
+        control.append(element("strong",result.insufficientBars?"시세 부족":result.candidates.length?"5파 완료":"후보 없음"),element("small",result.insufficientBars?result.barCount+" / 20개":needsPair(interval)?"매칭 없음":result.candidates.length?"조정 검토":"조건 미충족"));
       }
       choices.append(control);
       items.push({key:interval,control,panel,available:Boolean(route||result.candidates.length)});
@@ -1426,7 +1439,9 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
         panel.append(list);
       }
       if (!currentScenario.scenarios.length && !result.insufficientBars) {
-        panel.append(element("p","현재 데이터 시점에서 미완성 파동 조건을 확인하지 못했습니다."));
+        const peer=interval==="day"?"fourHour":"day";
+        const reason=analyzed[peer].insufficientBars?"상대 시간대의 시세가 부족해 4시간봉과 일봉을 비교할 수 없습니다.":"4시간봉과 일봉에서 서로 일치하는 후보가 없습니다.";
+        panel.append(element("p",needsPair(interval)?reason:"현재 데이터 시점에서 미완성 파동 조건을 확인하지 못했습니다."));
       }
       if (currentScenario.scenarios.length) appendElliottScenario(panel,currentScenario.scenarios,interval,label,frames[interval]);
       if (result.insufficientBars) panel.append(element("p","분석에 최소 20개 봉이 필요합니다. 현재 "+result.barCount+"개"));
@@ -1442,7 +1457,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     help.append(element("summary","차트 읽는 법과 후보 선정 기준"),
       element("p","4시간봉은 미국 동부 시간 09:30과 13:30에 시작합니다. 마지막 구간은 정규장 마감까지만 포함하며 진행 중인 봉도 반영합니다."),
       element("p","화살표는 현재 파동 방향, 민트색 점은 현재가, 점선은 예상 경로입니다. 각 미니 차트는 독립적인 가격축을 사용합니다."),
-      element("p","금색 테두리와 ◆는 다른 시간대에서 추세와 진행 파동, 예상 방향이 같고 각 전환점이 큰 봉 한 개 이내, 가격 차이 0.5% 이내이며 첫 예상가 차이가 1% 이내인 후보입니다. 일치 여부는 예측 확률을 뜻하지 않습니다."),
+      element("p","4시간봉과 일봉은 서로 일치하는 후보만 표시합니다. 금색 테두리와 ◆는 다른 시간대에서 추세와 진행 파동, 예상 방향이 같고 각 전환점이 큰 봉 한 개 이내, 가격 차이 0.5% 이내이며 첫 예상가 차이가 1% 이내인 후보입니다. 일치 여부는 예측 확률을 뜻하지 않습니다."),
       element("p","상승 예상은 매수, 하락 예상은 매도 관점입니다. 구간 도달 전에는 대기, 진입하면 매수구간·매도구간입니다. 구간 안에서 매수 관점은 직전 봉 종가보다 오르면 매수, 매도 관점은 내리면 매도로 표시합니다. 진입 후 예상 방향으로 벗어나면 추격주의, 반대쪽 경계를 넘으면 재분석입니다."),
       element("p","매수·매도 참고 구간은 마지막 전환점 이후 고점(매수) 또는 저점(매도)까지 움직인 폭의 38.2~61.8% 되돌림입니다. 구간 위·아래·내는 현재가 위치입니다. 전환점이 깨지거나 가격 이력이 부족하면 구간 산출을 보류합니다."),
       element("p","저장 시세나 진행 중인 봉도 반영합니다. 단순 규칙에 따른 참고 표시로, 수익률을 검증한 매매 전략이 아닙니다."),
