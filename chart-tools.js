@@ -1152,7 +1152,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       }
     }
     card.append(targets);
-    const draw=button(`${label} 차트에 예상 경로 ${routes.length}개 그리기`,async()=>{
+    const draw=button("예상경로 그리기",async()=>{
       draw.disabled=true;
       try {
         await selectElliottFrame(interval,{start:scenario.anchors[0].time,end:scenario.points[0].time});
