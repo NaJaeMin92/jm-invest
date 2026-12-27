@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://mfycpprqyaidoixytdim.supabase.co" crossorigin>
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..850&amp;display=swap">
-<link rel="stylesheet" href="./style.css?v=177">
+<link rel="stylesheet" href="./style.css?v=178">
 <script type="module" src="./journal.js?v=190"></script>
 </head>
 <body class="trade-page" data-view="home">
@@ -255,9 +255,11 @@
 <button id="stock-search" aria-label="Search symbols"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="8"/><path d="m16 16 6 6"/></svg></button>
 <button id="stock-star" aria-label="Save to watchlist" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4z"/></svg></button>
 </div>
+<div class="quote-row">
 <div class="instrument-quote"><strong id="stock-price">—</strong>
 <div class="stock-move"><b id="stock-change"></b> <span id="stock-sigma" hidden></span></div></div>
 <div class="quote-time"><span id="stock-time" role="status"></span><button id="stock-chart-sign-in" type="button" lang="en" hidden>Sign in</button><button id="stock-quote-retry" type="button" hidden>Retry</button></div>
+</div>
 <div class="stock-view-row">
 <div class="stock-view-picker" role="group" aria-label="종목 상세 화면">
 <button type="button" id="stock-chart-view" aria-controls="chart-panel" aria-pressed="true">차트</button>
