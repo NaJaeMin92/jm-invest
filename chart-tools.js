@@ -751,9 +751,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
   }
   function drawElliottScenario(routes) {
     const [scenario]=routes;
-    const forecast={anchors:[...scenario.anchors,scenario.points[0]],startTime:scenario.points[0].time,endTime:scenario.target.time,
-      plotBars:24,
-      prices:routes.flatMap(r=>r.points.map(p=>p.price))};
+    const forecast={anchors:[...scenario.anchors,scenario.points[0]],startTime:scenario.points[0].time,endTime:scenario.target.time};
     const marks=routes.map(({points,color,name})=>({
       type:"polyline",points,color,style:"dash",elliott:true,forecast,name,showTransitions:points===scenario.points
     }));
@@ -763,7 +761,8 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     selectedDrawing=null;
     moving=false;
     replay=null;
-    message=`${scenario.activeWave}파 진행 가정 · ${routes.map(r=>r.name).join(" · ")} 경로 · 숫자 화살표는 파동 종료 → 다음 파동 시작`;
+    const targets=scenario.points.slice(1).map(p=>p.wave+"파 $"+p.price.toFixed(2));
+    message=`${scenario.name} 예상 · ${targets.join(" → ")}`;
     store();
     dialog.close();
     update();

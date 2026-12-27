@@ -1,11 +1,11 @@
 import {savedTime} from "./assets/device-cache.js?v=162";
 import {trendStyles} from "./assets/chart-trends.js?v=82";
-import {prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=152";
+import {prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=153";
 import {setupStockTrades} from "./assets/stock-trades.js?v=162";
 import {setupExecutionFlags} from "./chart-executions.js?v=143";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
 
-import {setupChartTools} from "./chart-tools.js?v=87";
+import {setupChartTools} from "./chart-tools.js?v=88";
 import {orderKinds, needsPrice, populateKinds} from "./orders.js?v=83";
 
 const get = id => document.getElementById(id);
@@ -570,12 +570,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
   let chart = null, start = 0, lastStart = 0, windowSize = visibleBars, drag = null, requestId = 0;
   const touchPoints = new Map();
   let pinch;
-  let geometry,fullScale=false;
-  const scaleButton=get("chart-scale");
-  scaleButton.onclick=()=>{
-    fullScale=!fullScale;
-    draw();
-  };
+  let geometry;
   const tools = setupChartTools({
     redraw:draw, moveTo, getView:()=>({start,windowSize}), alternatives:[...savedQuotes],
     getElliottFrames() {
@@ -646,14 +641,11 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
   function draw() {
     area.classList.toggle("moving-drawing",tools.drawingOptions());
     if (!chart || !chart.bars.length || !dialog.open || get("chart-panel").hidden) return;
-    const options = {...tools.chartOptions(), windowSize, trends, fullScale};
+    const options = {...tools.chartOptions(), windowSize, trends};
     canvas.hidden = false;
     canvas.classList.toggle("with-rsi", options.lower === "RSI");
     clearInspector();
     geometry = drawChart(canvas, chart, frame, start, options);
-    scaleButton.setAttribute("aria-pressed",String(fullScale));
-    scaleButton.textContent=fullScale?"가격축 · 전체":geometry?.croppedForecast?"예상선 전체 보기":"가격축 · 캔들";
-    scaleButton.title=fullScale?"보이는 캔들에 맞추기":"보조지표와 예상선까지 포함하기";
     const end = Math.min(options.end ?? chart.bars.length, start + windowSize) - 1;
     if (geometry && showExecutions && canLoadChart() && !["BZMAIN","CLMAIN","VIX"].includes(current)) {
       executions.show(current,{bars:chart.bars,frame,start,end,geometry});
@@ -914,7 +906,6 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     return minuteCache.get(symbol);
   }
   async function setFrame(value) {
-    fullScale=false;
     const id = ++requestId;
     endDrag();
     frame = value;

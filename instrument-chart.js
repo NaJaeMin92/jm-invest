@@ -114,7 +114,7 @@ export function drawChart(canvas, chart, frame, start, options) {
 
   const priceText = value => value.toFixed(Math.abs(value)<1 ? 4 : 2);
   ctx.font="11px system-ui";
-  const maximumPrice=Math.max(shown.reduce((v,b)=>Math.max(v,b[2]),0),...(forecast?.prices ?? []));
+  const maximumPrice=shown.reduce((v,b)=>Math.max(v,b[2]),0);
   const axisWidth=Math.max(45,Math.ceil(ctx.measureText(priceText(maximumPrice)).width)+12);
   const pad = 8, width = w-axisWidth;
   const guideLegend = Object.entries(trendStyles).filter(([key])=>options.trends?.[key])
@@ -149,12 +149,6 @@ export function drawChart(canvas, chart, frame, start, options) {
   }
   for (const bar of priceBars) { include(bar[2]); include(bar[3]); }
   normalized.forEach(include);
-  // Fit to the visible candles unless the user asks to see every overlay.
-  if (options.fullScale) {
-    for (const overlay of overlayLines) overlay.values.forEach(include);
-    for (const value of forecast?.prices ?? []) include(value);
-  }
-  const croppedForecast=forecast?.prices.some(value=>value<rawLow || value>rawHigh);
   const logarithmic = options.log && rawLow > 0;
   const units = logarithmic ? Math.log : value => value;
   const margin=rawHigh===rawLow ? (logarithmic ? .005 : Math.max(rawLow*.005,.0001)) : (units(rawHigh)-units(rawLow))*.045;
@@ -461,7 +455,7 @@ export function drawChart(canvas, chart, frame, start, options) {
   }
   let barIndex;
   return {
-    point, step, width, pad, croppedForecast,
+    point, step, width, pad,
     inspect(clientX,clientY) {
       const bounds=canvas.getBoundingClientRect();
       const px=clientX-bounds.left, py=clientY-bounds.top;
