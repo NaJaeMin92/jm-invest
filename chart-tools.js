@@ -71,6 +71,10 @@ function extractElliottPivots(bars,detail=false,radius=2) {
     if (high !== low) extrema.push({index,time:candle.time,kind:high?"high":"low",price:high?candle.high:candle.low});
   }
 
+  return {candles,pivots:filterSwings(extrema,minimumSwing),minimumSwing,insufficientBars:false};
+}
+
+function filterSwings(extrema,minimumSwing) {
   const pivots = [];
   for (const point of extrema) {
     const last = pivots.at(-1);
@@ -80,7 +84,7 @@ function extractElliottPivots(bars,detail=false,radius=2) {
       pivots.push(point);
     }
   }
-  return {candles,pivots,minimumSwing,insufficientBars:false};
+  return pivots;
 }
 
 // Prefer confirmed turns on this interval. Short legs may need a finer series.
@@ -224,8 +228,43 @@ export function findElliottWavesByFrame(frames) {
   }));
 }
 
-export function findElliottScenarios(bars,radius=2) {
-  const {candles,pivots,minimumSwing,insufficientBars}=extractElliottPivots(bars,false,radius);
+// A daily extremum can confirm a 4h turn even at the left edge of intraday history.
+// Never substitute a daily candle for a missing intraday price or timestamp.
+function dailyTurns(candles,daily) {
+  if (!daily?.length || !candles.length) return [];
+  const day=t=>Math.floor(t/86400);
+  const byDate=new Map();
+  for (const candle of candles) {
+    const key=day(candle.time);
+    if (!byDate.has(key)) byDate.set(key,[]);
+    byDate.get(key).push(candle);
+  }
+  const result=[];
+  for (let i=daily.length-3;i>=2;i--) {
+    const bar=daily[i],date=day(bar[0]);
+    if (date<day(candles[0].time)) break;
+    if (day(daily[i+2][0])>day(candles.at(-1).time) || !byDate.has(date)) continue;
+    const neighbors=[daily[i-2],daily[i-1],daily[i+1],daily[i+2]];
+    for (const [kind,field,sign] of [["low",3,-1],["high",2,1]]) {
+      if (!neighbors.every(b=>sign*(bar[field]-b[field])>0)) continue;
+      const match=byDate.get(date).find(c=>Math.abs(c[kind]-bar[field])<.005);
+      if (match) result.push({index:match.index,time:match.time,kind,price:match[kind]});
+    }
+  }
+  return result;
+}
+
+export function findElliottScenarios(bars,radius=2,scale=1,daily) {
+  const extracted=extractElliottPivots(bars,false,radius);
+  const {candles,minimumSwing,insufficientBars}=extracted;
+  let pivots=extracted.pivots;
+  const broad=scale>1;
+  if (broad && !insufficientBars) {
+    const turns=[...pivots,...dailyTurns(candles,daily)].sort((a,b)=>a.index-b.index);
+    // The order of a high and low inside one bar is unknown.
+    const unique=turns.filter((p,i)=>![turns[i-1],turns[i+1]].some(q=>q?.index===p.index && q.kind!==p.kind));
+    pivots=filterSwings(unique,minimumSwing*scale);
+  }
   if (insufficientBars || pivots.length<2) return {scenarios:[],pivotCount:pivots.length,insufficientBars};
   const current=candles.at(-1);
   const lastPivot=pivots.at(-1);
@@ -239,8 +278,25 @@ export function findElliottScenarios(bars,radius=2) {
   if (current.index-lastPivot.index>maxPatternAge) {
     return {scenarios:[],pivotCount:pivots.length,insufficientBars:false};
   }
-  // Rank by distance from the central Fibonacci projection, not probability.
+  // Coarser counts may skip small turns, but never a breach of a wave boundary.
+  function intact(points,activeWave) {
+    const last=points.at(-1);
+    for (let i=1;i<points.length;i++) {
+      const a=points[i-1],b=points[i];
+      if (b.index-a.index<3) return false;
+      const low=Math.min(a.price,b.price),high=Math.max(a.price,b.price);
+      if (candles.some(c=>c.index>a.index && c.index<b.index && (c.low<low || c.high>high))) return false;
+    }
+    const tail=candles.filter(c=>c.index>last.index);
+    if (tail.some(c=>last.kind==="low"?c.low<last.price:c.high>last.price)) return false;
+    if (activeWave===2 || activeWave===4) {
+      const boundary=points[activeWave===2?0:1];
+      if (tail.some(c=>points[0].kind==="low"?c.low<=boundary.price:c.high>=boundary.price)) return false;
+    }
+    return true;
+  }
   function project(points,activeWave) {
+    if (broad && !intact(points,activeWave)) return {scenarios:[]};
     const direction=directionOf(points), sign=signFor(direction);
     const [origin,one,two,three,four]=points;
     const length=Math.abs(one.price-origin.price);
@@ -336,19 +392,28 @@ export function findElliottScenarios(bars,radius=2) {
       }
     }
   }
-  if (pivots.length>=3) {
-    const points=pivots.slice(-3),direction=directionOf(points);
-    if (direction) {
-      const [p0,p1,p2]=points,sign=signFor(direction);
-      if (validWave2(points,direction) && current.index>p2.index && currentMoves(direction,p2.price,current.close)) {
-        const wave1=Math.abs(p1.price-p0.price);
-        const wave3High=p2.price+sign*wave1*1.618;
-        if (direction==="up"?current.close<wave3High:current.close>wave3High) {
-          counts.push(project(points,3));
-        }
-      }
+  function considerThird(points) {
+    const direction=directionOf(points);
+    if (!direction) return;
+    const [p0,p1,p2]=points,sign=signFor(direction);
+    if (!validWave2(points,direction) || current.index<=p2.index ||
+        !currentMoves(direction,p2.price,current.close)) return;
+    const length=Math.abs(p1.price-p0.price);
+    const limit=sign*p2.price+length*1.618;
+    if (sign*current.close>=limit) return;
+    if (broad) {
+      const age=current.index-p2.index;
+      if (age>Math.min(48,Math.max(6,(p2.index-p0.index)*2))) return;
+      const tail=candles.filter(c=>c.index>p2.index);
+      const peak=Math.max(...tail.map(c=>sign>0?c.high:-c.low));
+      // A lower-degree pullback can occur inside wave 3. Reject a spent projection
+      // or a deep reversal rather than reviving an old count on a small bounce.
+      if (peak>=limit || peak-sign*current.close>(peak-sign*p2.price)*.618) return;
     }
+    counts.push(project(points,3));
   }
+  if (pivots.length>=3) considerThird(pivots.slice(-3));
+  if (broad && pivots.length>=4) considerThird(pivots.slice(-4,-1));
   if (pivots.length>=2) {
     const points=pivots.slice(-2),direction=directionOf(points);
     if (direction) {
@@ -415,12 +480,13 @@ export function waveOptions(frames) {
   for (const key of viewKeys) {
     const bars=frames[key];
     const choices=new Map();
-    for (const radius of [2,3,5,1]) {
-      const found=findElliottScenarios(bars,radius);
+    const daily=key==="fourHour"?frames.day:undefined;
+    for (const [radius,scale] of [[2,1],[3,1],[5,1],[1,1],[3,2.25],[5,3.5],[8,5]]) {
+      const found=findElliottScenarios(bars,radius,scale,daily);
       for (const count of found.alternatives??[]) {
         const route=count.scenarios[0];
-        const id=route.direction+route.activeWave;
-        if (!choices.has(id)) choices.set(id,count);
+        const id=[route.direction,route.activeWave,route.anchors[0].time].join("/");
+        if (!choices.has(id)) choices.set(id,{...count,broad:scale>1});
       }
     }
     const completed=findElliottWaves(bars,{currentOnly:true}).candidates[0];
@@ -435,7 +501,7 @@ export function waveOptions(frames) {
 
 // One shared future time axis per interval. Each count keeps its own historical pivots.
 export function allWaveMarks(pool,completed) {
-  const colors=["#53d8ff","#ffb65e","#6ce1aa","#ff8d9c","#beabff","#f4db67"];
+  const colors=["#53d8ff","#ffb65e","#6ce1aa","#ff8d9c","#beabff","#f4db67","#68a2ff","#fb88dc","#bcdf87","#e59360"];
   const endTime=Math.max(...pool.flatMap(c=>c.scenarios.map(r=>r.points.at(-1).time)));
   const marks=pool.flatMap(({scenarios},index)=>{
     const base=scenarios[0],color=colors[index%colors.length];
@@ -893,14 +959,14 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     evidenceButton.removeAttribute("aria-label");
     if (!series) return;
     const interval=viewKeys.includes(frame)?frame:"day";
-    const {chart,asOf}=getEvidenceChart(interval);
+    const {chart,asOf,daily}=getEvidenceChart(interval);
     if (!chart?.bars.length || !asOf) {
       evidenceButton.dataset.tone="orange";
       evidenceButton.setAttribute("aria-label","매매근거 · 시세 부족");
       return;
     }
     const index=chart.bars.length-1;
-    const routes=waveOptions({[interval]:chart.bars})[interval].map(c=>c.scenarios[0]);
+    const routes=waveOptions({day:daily,[interval]:chart.bars})[interval].map(c=>c.scenarios[0]);
     const inputs={price:chart.bars[index][4],index,rsi:chart.strength[index],routes,
       guides:priceGuides(chart,interval),asOf};
     const caption=symbol+" · "+elliottFrames.find(([key])=>key===interval)[1]+" · "+(interval==="fourHour"?waveTime(asOf)+" ET 시작":new Date(asOf*1000).toISOString().slice(0,10));
@@ -939,6 +1005,8 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
         message="";
         update();
       },selected.has(id));
+      control.title="시작 $"+(mark.forecast?.anchors??mark.points)[0].price.toFixed(2);
+      control.append(element("small",control.title));
       control.style.setProperty("--wave",mark.color);
       picker.append(control);
     }
@@ -1261,7 +1329,9 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
             body.querySelector(".elliott-timeframe:not([hidden]) .wave-options [aria-pressed=true]")?.focus({preventScroll:true});
           },selection[interval]===index);
           const name=element("strong",`${index+1} · ${r.direction==="up"?"상승":"하락"}${r.activeWave==="A"?" 조정":" 추세"} · ${r.activeWave}파 ${legUp(r)?"↑":"↓"}`);
-          choice.append(name,actionLabel(r,frames[interval]));
+          const origin=element("small",(candidate.broad?"큰 파동 · ":"")+"시작 $"+r.anchors[0].price.toFixed(2));
+          origin.className="wave-origin";
+          choice.append(name,actionLabel(r,frames[interval]),origin);
           list.append(choice);
         });
         panel.append(list);
@@ -1285,7 +1355,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       element("p","화살표는 현재 파동 방향, 민트색 점은 현재가, 점선은 예상 경로입니다. 각 미니 차트는 독립적인 가격축을 사용합니다."),
       element("p","후보마다 첫 예상 전환가와 현재가를 비교합니다. 상승 예상이고 직전 봉 종가보다 올랐으면 매수, 하락 예상이고 직전 봉 종가보다 내렸으면 매도입니다. 그 외에는 예상 방향에 따라 매수대기 또는 매도대기로 표시합니다."),
       element("p","저장 시세나 진행 중인 봉도 반영합니다. 단순 규칙에 따른 참고 표시로, 수익률을 검증한 매매 전략이 아닙니다."),
-      element("p","후보는 변곡점 탐색 폭을 달리한 파동 해석입니다. 기준·단축·확장은 같은 후보의 예상 길이를 달리한 경로입니다."));
+      element("p","작은 움직임을 걸러 큰 파동도 탐색합니다. 4시간봉은 일봉의 고점·저점과 실제 가격이 일치하면 시작점으로 검토합니다. 같은 파동도 시작점이 다르면 별도 후보입니다. 기준·단축·확장은 같은 후보의 예상 길이를 달리한 경로입니다."));
     detail.append(help);
     body.append(results);
   }

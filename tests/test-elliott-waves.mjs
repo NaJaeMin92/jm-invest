@@ -254,3 +254,50 @@ test("only the first count is on initially, and toggles keep price variants toge
   assert.equal(selectedWaveMarks(marks,new Set([0,1])).length,first.length+second.length);
   assert.deepEqual(selectedWaveMarks(marks,new Set()),[]);
 });
+
+function nestedSwings(mirror=false) {
+  const values=[100,105,110,115,120,123,125,120,124,130,128,119,117,112,114,111,114,115,116,117,
+    110,114,115,117,113,112,109,114,118,126,131,124,130,126,125,119,120,121,123,122];
+  const start=1704067200;
+  const fourHour=values.map((n,i)=>[start+86400*Math.floor(i/2)+14400*(i%2),n,n+1,n-1,n,1]);
+  const day=[[start-172800,106,116,103,106,1],[start-86400,106,116,103,106,1]];
+  for (let i=0;i<fourHour.length;i+=2) {
+    const a=fourHour[i],b=fourHour[i+1];
+    day.push([a[0],a[1],Math.max(a[2],b[2]),Math.min(a[3],b[3]),b[4],2]);
+  }
+  if (mirror) {
+    for (const b of [...fourHour,...day]) [b[1],b[2],b[3],b[4]]=[250-b[1],250-b[3],250-b[2],250-b[4]];
+  }
+  return {fourHour,day};
+}
+
+test("daily-confirmed edge and nested 4h counts coexist in either direction",()=>{
+  for (const mirror of [false,true]) {
+    const frames=nestedSwings(mirror);
+    const counts=waveOptions(frames).fourHour;
+    const thirds=counts.map(c=>c.scenarios[0]).filter(r=>r.direction===(mirror?"down":"up") && r.activeWave===3);
+    const starts=thirds.map(r=>r.anchors[0].time);
+    assert.equal(starts.length,new Set(starts).size);
+    for (const i of [0,26]) assert.ok(starts.includes(frames.fourHour[i][0]));
+    const large=thirds.find(r=>r.anchors[0].time===frames.fourHour[0][0]);
+    assert.deepEqual(large.anchors.map(p=>p.price),mirror?[151,119,142]:[99,131,108]);
+    assert.equal(large.points[0].price,frames.fourHour.at(-1)[4]);
+  }
+});
+
+test("first 4h candle requires matching preceding and following daily evidence",()=>{
+  const {fourHour,day}=nestedSwings();
+  const hasEdge=d=>waveOptions({fourHour,day:d}).fourHour.some(c=>c.scenarios[0].anchors[0].time===fourHour[0][0]);
+  assert.equal(hasEdge(undefined),false);
+  assert.equal(hasEdge(day.slice(2)),false);
+  assert.equal(hasEdge(day.slice(0,4)),false);
+  day[2][3]-=1;
+  assert.equal(hasEdge(day),false);
+});
+
+test("a broken second-wave low rules out the broader third even if the close recovers",()=>{
+  const frames=nestedSwings();
+  frames.fourHour.at(-1)[3]=107;
+  frames.day.at(-1)[3]=107;
+  assert.ok(!waveOptions(frames).fourHour.some(c=>c.scenarios[0].activeWave===3 && c.scenarios[0].anchors[0].price===99));
+});

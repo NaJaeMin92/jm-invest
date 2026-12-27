@@ -5,7 +5,7 @@ import {setupStockTrades} from "./assets/stock-trades.js?v=162";
 import {setupExecutionFlags} from "./chart-executions.js?v=144";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
 
-import {setupChartTools} from "./chart-tools.js?v=103";
+import {setupChartTools} from "./chart-tools.js?v=104";
 import {orderKinds, needsPrice, populateKinds} from "./orders.js?v=83";
 
 const get = id => document.getElementById(id);
@@ -574,7 +574,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
   const tools = setupChartTools({
     redraw:draw, moveTo, getView:()=>({start,windowSize}), alternatives:[...savedQuotes],
     getEvidenceChart(interval) {
-      if (interval==="fourHour") return {chart,asOf:chart?.bars.at(-1)?.[0]};
+      if (interval==="fourHour") return {chart,asOf:chart?.bars.at(-1)?.[0],daily:quote?.daily};
       if (!quote?.daily?.length) return {};
       return {chart:frame===interval?chart:prepareChart(quote.daily,interval),asOf:quote.daily.at(-1)[0]};
     },
@@ -1018,7 +1018,27 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
       if (!recent.length || recent.at(-1)[0]<previous.at(-1)?.[0]) return;
       const first=response.bars[0][0];
       quote.hourly=[...(quote.hourly??[]).filter(b=>b[0]<first),...response.bars];
-      void writeSnapshot(symbol,"intraday:hour",{at:Date.now(),day:"",bars:response.bars});
+      // The dated broker endpoint returns one trading session per request.
+      // Retain cached history and extend short series by up to five real sessions.
+      const hourly=quote.hourly;
+      if (aggregate(hourly,"fourHour").length<60) {
+        const firstDay=tradingDate.format(aggregate(hourly,"fourHour")[0][0]*1000);
+        const prior=quote.daily.map(b=>new Date(b[0]*1000).toISOString().slice(0,10))
+          .filter(day=>day<firstDay).slice(-5).reverse();
+        const extra=[];
+        for (const day of prior) {
+          if (id!==quoteRequest || current!==symbol || signal.aborted) return;
+          try {
+            const part=await loadChart(symbol,"hour",null,signal,day);
+            const bars=part?.bars?.filter(b=>tradingDate.format(b[0]*1000)===day && b[0]<hourly[0][0]);
+            if (!bars?.length) break;
+            extra.unshift(...bars);
+          } catch { break; }
+        }
+        if (id!==quoteRequest || current!==symbol || signal.aborted || quote?.hourly!==hourly) return;
+        quote.hourly=[...extra,...hourly];
+      }
+      void writeSnapshot(symbol,"intraday:hour",{at:Date.now(),day:"",bars:quote.hourly});
       void writeSnapshot(symbol,"chart",{at:Date.now(),data:quote});
       if (frame==="fourHour") showFourHours(Boolean(chart));
       else if (chart && !isIntraday(frame)) finishFrame(quote.daily,true);
