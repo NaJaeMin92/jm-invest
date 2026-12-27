@@ -915,13 +915,7 @@ body.instrument-open { overflow:hidden; }
   .trade-page #account {
     width:680px; margin-left:calc(var(--workspace-left) + 216px); margin-right:auto;
   }
-  .trade-page #bottom-nav {
-    top:72px; bottom:auto; left:var(--workspace-left); transform:none; width:188px;
-    grid-template-columns:1fr; gap:4px; padding:0; background:transparent; border:0; backdrop-filter:none;
-  }
-  #bottom-nav button { display:flex; align-items:center; justify-content:flex-start; gap:12px; padding:9px 15px; min-height:48px; }
-  #bottom-nav button span { font-size:14px; }
-  #bottom-nav button[aria-current="page"] { background:#20352f; }
+
 }
 @media (max-height:520px) and (orientation:landscape) {
   .instrument-head { min-height:44px; padding-block:0; }
@@ -1359,6 +1353,8 @@ dialog.order-sheet[open] {bottom:var(--nav-space);max-height:calc(100dvh - var(-
 }
 .trade-page #bottom-nav button {
   min-height:48px;
+  grid-template-columns:minmax(0,1fr);
+  justify-content:center;
   border-radius:21px;
 }
 .trade-page #bottom-nav button[aria-current=page] {
