@@ -1,4 +1,4 @@
-import {tradeEvidence} from "./trade-evidence.js?v=1";
+import {tradeEvidence} from "./assets/trade-evidence.js?v=1";
 import {defaultRsiLevels, indicatorNames, signalsAt, study} from "./technical-indicators.js?v=76";
 
 const get = id => document.getElementById(id);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {tradeEvidence,eventRisk} from "../trade-evidence.js";
+import {tradeEvidence,eventRisk} from "../assets/trade-evidence.js";
 const now=Date.parse("2026-12-27T08:00:00Z");
 const day=86400000;
 const calendar={checked:now,covered:true,events:[]};
