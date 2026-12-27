@@ -1,11 +1,11 @@
 import {savedTime} from "./assets/device-cache.js?v=162";
 import {trendStyles,historicalDiagonals} from "./assets/chart-trends.js?v=115";
-import {prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=155";
+import {prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=156";
 import {setupStockTrades} from "./assets/stock-trades.js?v=162";
 import {setupExecutionFlags} from "./chart-executions.js?v=143";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
 
-import {setupChartTools} from "./chart-tools.js?v=89";
+import {setupChartTools} from "./chart-tools.js?v=90";
 import {orderKinds, needsPrice, populateKinds} from "./orders.js?v=83";
 
 const get = id => document.getElementById(id);
@@ -652,29 +652,40 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     historyChart=chart;
     historyEnd=end;
     diagonals=historicalDiagonals(chart.bars,frame,end-1);
-    if (!diagonals.length) {
-      overview.textContent="장기간 서로 다른 세 지점 이상에서 닿은 빗각이 없습니다.";
-      return diagonals;
+    // Also retain a medium-horizon angle when the longest history is far outside the view.
+    const horizon=({day:378,week:130,month:90})[frame]??180;
+    const offset=Math.max(0,end-1-horizon);
+    if (offset) {
+      const recent=historicalDiagonals(chart.bars.slice(offset,end),frame);
+      for (const g of recent) {
+        const line={...g,index:g.index+offset,last:g.last+offset,touches:g.touches.map(i=>i+offset)};
+        if (!diagonals.some(d=>d.index===line.index && d.last===line.last)) diagonals.push(line);
+      }
     }
-    const first=Math.min(...diagonals.map(g=>g.index));
-    const closes=chart.closes.slice(first,end);
-    const price=(g,i)=>g.price+(i-g.index)*g.slope;
-    const values=[...closes,...diagonals.flatMap(g=>[g.price,price(g,end-1)])];
-    const low=Math.min(...values),high=Math.max(...values);
-    const x=i=>6+468*(i-first)/(end-1-first), y=v=>94-88*(v-low)/(high-low||1);
-    const point=(g,i)=>[x(i),y(price(g,i))];
-    overview.innerHTML=`<svg viewBox="0 0 480 100" role="img" aria-label="장기 종가와 빗각 접점, 점선은 마지막 접점 이후 연장선">
-      <polyline fill="none" stroke="#8999b4" stroke-width="1" points="${closes.map((c,i)=>[x(first+i),y(c)]).join(" ")}"/>
-      ${diagonals.map(g=>`<g stroke="${g.color}" fill="none" stroke-width="1.6">
-        <path d="M${point(g,g.index)} L${point(g,g.last)}"/>
-        <path stroke-dasharray="4 3" d="M${point(g,g.last)} L${point(g,end-1)}"/>
-        ${g.touches.map(i=>`<circle cx="${x(i)}" cy="${y(price(g,i))}" r="2.5" fill="#10172a"/>`).join("")}</g>`).join("")}</svg>`;
+    overview.replaceChildren();
+    if (!diagonals.length) overview.textContent="세 지점 이상에서 닿은 장기 빗각이 없습니다.";
     const date=i=>new Date(chart.bars[i][0]*1000).toISOString().slice(0,10);
     for (const g of diagonals) {
-      const row=document.createElement("div");
+      const row=document.createElement("button");
+      row.type="button";
       row.style.color=g.color;
-      row.textContent=`${g.label} · 접점 ${g.touches.length}회 · ${date(g.index)} ~ ${date(g.last)} · 연장값 $${price(g,end-1).toFixed(2)}`;
+      row.textContent=`${g.label} · ${g.touches.length}회 · $${(g.price+g.slope*(end-1-g.index)).toFixed(2)}`;
+      row.title=`${date(g.index)} ~ ${date(g.last)} 접점 보기 · 가격은 마지막 봉 기준 연장값`;
+      row.onclick=()=>{
+        // Pan the main chart to a real touch without changing the candle zoom.
+        moveTo(g.last-Math.floor(windowSize*.65));
+      };
       overview.append(row);
+    }
+    if (diagonals.length) {
+      const latest=document.createElement("button");
+      latest.type="button";
+      latest.textContent="최근 봉으로";
+      latest.onclick=()=>moveTo(Math.max(0,end-windowSize));
+      overview.append(latest);
+      const hint=document.createElement("small");
+      hint.textContent="연장값을 누르면 원래 차트에서 마지막 접점으로 이동합니다. 점선은 접점 이후 연장선입니다.";
+      overview.append(hint);
     }
     return diagonals;
   }

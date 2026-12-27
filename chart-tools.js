@@ -198,7 +198,7 @@ export function findElliottWavesByFrame(frames) {
   }));
 }
 
-export function findElliottScenarios(bars) {
+export function findElliottScenarios(bars,parents=[]) {
   const {candles,pivots,minimumSwing,insufficientBars}=extractElliottPivots(bars);
   if (insufficientBars || pivots.length<2) return {scenarios:[],pivotCount:pivots.length,insufficientBars};
   const current=candles.at(-1);
@@ -282,6 +282,7 @@ export function findElliottScenarios(bars) {
   const currentMoves=(direction,from,to,minimum=minimumSwing*.25)=>
     signFor(direction)*(to-from)>=minimum;
 
+  const counts=[];
   if (pivots.length>=5) {
     const points=pivots.slice(-5),direction=directionOf(points);
     if (direction) {
@@ -293,7 +294,7 @@ export function findElliottScenarios(bars) {
       const progressing=valid && current.index>p4.index && currentMoves(direction,p4.price,current.close) &&
         (direction==="up"?current.close<targetB:current.close>targetB);
       if (progressing) {
-        return project(points,5);
+        counts.push(project(points,5));
       }
     }
   }
@@ -305,7 +306,7 @@ export function findElliottScenarios(bars) {
       const correcting=sign*(p3.price-current.close)>=minimumSwing*.25 &&
         sign*(current.close-p1.price)>0;
       if (valid && current.index>p3.index && correcting) {
-        return project(points,4);
+        counts.push(project(points,4));
       }
     }
   }
@@ -317,7 +318,7 @@ export function findElliottScenarios(bars) {
         const wave1=Math.abs(p1.price-p0.price);
         const wave3High=p2.price+sign*wave1*1.618;
         if (direction==="up"?current.close<wave3High:current.close>wave3High) {
-          return project(points,3);
+          counts.push(project(points,3));
         }
       }
     }
@@ -328,21 +329,45 @@ export function findElliottScenarios(bars) {
       const [p0,p1]=points,sign=signFor(direction);
       const correcting=currentMoves(direction,current.close,p1.price) && sign*(current.close-p0.price)>0;
       if (current.index>p1.index && correcting) {
-        return project(points,2);
+        counts.push(project(points,2));
       }
     }
   }
-  return {scenarios:[],pivotCount:pivots.length,insufficientBars:false};
+  const ranked=counts.filter(c=>c.scenarios.length).map(count=>{
+    const route=count.scenarios[0];
+    const links=parents.map(parent=>{
+      const inside=route.anchors[0].time>=parent.start;
+      // Compare the child impulse with the parent's current leg, including corrective legs.
+      const aligned=route.direction===parent.motion;
+      return {...parent,inside,aligned};
+    });
+    const fit=links.reduce((n,l)=>n+(l.inside?(l.aligned?2:1):0),0);
+    return {...count,links,fit};
+  });
+  // Stable ties retain the more complete count. An independent count stays available.
+  return ranked.sort((a,b)=>b.fit-a.fit)[0] ??
+    {scenarios:[],pivotCount:pivots.length,insufficientBars:false};
+}
+
+function legContext(route,interval,frames) {
+  const pivot=route.anchors.at(-1);
+  const up=(route.direction==="up")===(route.activeWave%2===1);
+  const next=frames[interval].find(b=>b[0]>pivot.time)?.[0] ?? Infinity;
+  // Aggregated bars are stamped at their open. Use the actual extremum day when available.
+  const day=frames.day?.findLast(b=>b[0]>=pivot.time && b[0]<next && b[up?3:2]===pivot.price);
+  return {interval,start:day?.[0]??pivot.time,motion:up?"up":"down",wave:route.activeWave};
 }
 
 export function findElliottScenariosByFrame(frames) {
-  return Object.fromEntries(elliottFrames.map(([interval]) => {
+  const result={},parents=[];
+  for (const interval of ["month","week","day"]) {
     const bars=frames?.[interval];
-    return [interval,{
-      barCount:Array.isArray(bars)?bars.length:0,
-      ...findElliottScenarios(bars)
-    }];
-  }));
+    const count=findElliottScenarios(bars,parents);
+    result[interval]={barCount:bars?.length??0,...count};
+    const route=count.scenarios[0];
+    if (route) parents.push(legContext(route,interval,frames));
+  }
+  return result;
 }
 
 function tile(label, symbol, run, selected) {
@@ -807,7 +832,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     const card=element("article","");
     card.className="elliott-scenario";
     const direction=scenario.direction==="up"?"상승":"하락";
-    const title=element("strong",`현재 추정 · ${direction} ${scenario.activeWave}파 진행 중 · 5파 종료까지 예상`);
+    const title=element("strong",`${direction} 추세 · ${scenario.activeWave}파 ${scenario.activeWave%2?"진행":"조정"} 중 · 5파 종료까지 예상`);
     const basis=element("span",`${waveTime(scenario.points[0].time)} ET · 종가 $${scenario.points[0].price.toFixed(2)} · 무효화 $${scenario.invalidation.toFixed(2)}`);
     const first=bars.findIndex(b=>b[0]===scenario.anchors[0].time);
     const past=bars.slice(Math.max(0,Math.min(first-2,bars.length-30)));
@@ -872,7 +897,15 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     }
     const analyzed=findElliottWavesByFrame(frames);
     const scenarios=findElliottScenariosByFrame(frames);
-    for (const [interval,label] of elliottFrames) {
+    const order=[...elliottFrames].reverse();
+    const summary=order.map(([key,label])=>{
+      const r=scenarios[key].scenarios[0];
+      if (!r) return label+" 미확정";
+      const up=(r.direction==="up")===(r.activeWave%2===1);
+      return label+" "+r.activeWave+"파 "+(up?"↑":"↓");
+    });
+    results.append(element("strong",summary.join("  →  ")),element("small","화살표는 현재 파동의 진행 방향입니다. 상위 파동 안에서 시작한 후보를 우선하고, 방향도 같으면 가점을 줍니다."));
+    for (const [interval,label] of order) {
       const result=analyzed[interval];
       const currentScenario=scenarios[interval];
       const panel=element("section","");
@@ -881,6 +914,15 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
         element("h4",`${label} · 조정 중인 5파 후보 ${result.candidates.length}개 · 진행 시나리오 ${currentScenario.scenarios.length}개`),
         element("p",frames[interval]?.length ? `마지막 봉 ${waveTime(frames[interval].at(-1)[0])} ET` : "시세 없음")
       );
+      if (currentScenario.links?.length) {
+        const reasons=currentScenario.links.map(l=>{
+          const name=l.interval==="month"?"월봉":"주봉";
+          return name+" "+l.wave+"파 "+(!l.inside?"시작 전부터 형성":l.aligned?"내부 · 같은 방향":"내부 · 반대 방향");
+        });
+        panel.append(element("p",`상위 파동 적합도 ${currentScenario.fit}/${2*reasons.length} · ${reasons.join(" / ")}`));
+      } else if (interval!=="month" && currentScenario.scenarios.length) {
+        panel.append(element("p","상위 파동 미확정 · 독립 분석"));
+      }
       if (!currentScenario.scenarios.length) {
         panel.append(element("p","현재 데이터 시점에서 미완성 파동 조건을 확인하지 못했습니다."));
       }

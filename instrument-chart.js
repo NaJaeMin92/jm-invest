@@ -228,8 +228,13 @@ export function drawChart(canvas, chart, frame, start, options) {
     ctx.restore();
   }
 
+  const outside=[];
   for (const g of options.diagonals ?? []) {
     const first=Math.max(start,g.index), last=end-1;
+    const level=g.price+g.slope*(last-g.index);
+    if (last>=g.index && (y(level)<top || y(level)>bottom)) {
+      outside.push({color:g.color,above:y(level)<top,price:level});
+    }
     if (first>=last) continue;
     ctx.save();
     ctx.beginPath();
@@ -480,6 +485,21 @@ export function drawChart(canvas, chart, frame, start, options) {
       }));
     }
     drawingAt = renderAnnotations(ctx, visible, { width,top,bottom,xAt,y }, options.selectedDrawing);
+  }
+  // Off-screen projections get edge labels, never a fabricated in-range line.
+  for (const above of [true,false]) {
+    let right=width-3;
+    for (const item of outside.filter(d=>d.above===above)) {
+      const text=(above?"↑ ":"↓ ")+priceText(item.price);
+      ctx.font="11px system-ui";
+      const size=ctx.measureText(text).width+8;
+      if (right-size<pad) break;
+      const py=above?top+1:bottom-17;
+      ctx.fillStyle="#10172ae6";
+      ctx.fillRect(right-size,py,size,16);
+      label(text,right-size+4,py+12,item.color);
+      right-=size+3;
+    }
   }
   let barIndex;
   return {

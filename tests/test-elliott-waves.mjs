@@ -168,3 +168,18 @@ test("drawing a wave keeps zoom and only widens to include its first candle",()=
   assert.deepEqual(elliottViewport(bars,candidate,20),{start:80,windowSize:20});
   assert.deepEqual(elliottViewport(bars,candidate,12),{start:82,windowSize:18});
 });
+
+test("parent corrective direction ranks competing child counts and missing parents stay independent",()=>{
+  const day=candles([110,100,120,110,115]);
+  const parent=addTail(candles([110,100,120,110,150]),[149,148,147,146,145])
+    .map(([t,...rest])=>[t-40,...rest]);
+  const independent=findElliottScenariosByFrame({day}).day;
+  assert.equal(independent.scenarios[0].activeWave,3);
+  const nested=findElliottScenariosByFrame({month:parent,day}).day;
+  assert.equal(nested.links[0].motion,"down");
+  assert.equal(nested.links[0].inside,true);
+  assert.equal(nested.links[0].interval,"month");
+  assert.equal(nested.fit,2);
+  assert.equal(nested.scenarios[0].activeWave,2);
+  assert.equal(nested.scenarios[0].direction,"down");
+});
