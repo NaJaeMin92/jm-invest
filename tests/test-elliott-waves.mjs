@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  waveAction, candidateDetails,
+  waveAction, waveActionRange, candidateDetails,
   findElliottScenarios,
   findElliottScenariosByFrame,
   findElliottWaves,
@@ -300,4 +300,17 @@ test("a broken second-wave low rules out the broader third even if the close rec
   frames.fourHour.at(-1)[3]=107;
   frames.day.at(-1)[3]=107;
   assert.ok(!waveOptions(frames).fourHour.some(c=>c.scenarios[0].activeWave===3 && c.scenarios[0].anchors[0].price===99));
+});
+
+test("action ranges use observed extremes and remain separate from wait signals",()=>{
+  const bars=[[1,100,200,100,110],[2,110,120,105,115],[3,115,116,109,110]];
+  const route={anchors:[{time:1,price:100}],points:[{time:3,price:110},{price:150}]};
+  assert.equal(waveAction(route,bars),"매수대기");
+  assert.deepEqual(waveActionRange(route,bars),{low:107.64,high:112.36,position:"구간 내"});
+  route.points[1].price=80;
+  route.anchors[0].price=125;
+  assert.deepEqual(waveActionRange(route,bars),{low:112.64,high:117.36,position:"구간 아래"});
+  assert.equal(waveActionRange(route,bars.slice(1)),null);
+  route.anchors[0].price=119;
+  assert.equal(waveActionRange(route,bars),null);
 });

@@ -443,6 +443,28 @@ export function waveAction(route,bars) {
   return current<previous?"매도":"매도대기";
 }
 
+export function waveActionRange(route,bars) {
+  const action=waveAction(route,bars);
+  const pivot=route?.anchors?.at(-1);
+  if (!pivot || action==="판단 보류") return null;
+  const current=route.points[0];
+  const start=bars.findIndex(bar=>bar[0]===pivot.time);
+  if (start<0 || bars.at(-1)[0]!==current.time) return null;
+  const buy=action.startsWith("매수");
+  let extreme=pivot.price;
+  // The pivot candle's high/low order is unknown.
+  for (let i=start+1;i<bars.length;i++) {
+    const [,,high,low]=bars[i];
+    if (!(high>=low && low>0) || (buy?low<pivot.price:high>pivot.price)) return null;
+    extreme=buy?Math.max(extreme,high):Math.min(extreme,low);
+  }
+  if (!(pivot.price>0) || extreme===pivot.price) return null;
+  const span=Math.abs(extreme-pivot.price);
+  const low=Math.min(extreme,pivot.price)+span*.382;
+  const high=Math.max(extreme,pivot.price)-span*.382;
+  return {low,high,position:current.price<low?"구간 아래":current.price>high?"구간 위":"구간 내"};
+}
+
 export function findElliottScenariosByFrame(frames) {
   return Object.fromEntries(elliottFrames.map(([key])=>{
     const bars=frames?.[key];
@@ -1268,6 +1290,14 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     const pools=state?.pools??waveOptions(frames);
     const selection=state?.selection??Object.fromEntries(viewKeys.map(key=>[key,0]));
     for (const key of viewKeys) if (!pools[key][selection[key]]) selection[key]=0;
+    function rangeLabel(route,bars,compact=false) {
+      const zone=waveActionRange(route,bars);
+      const digits=zone?.low<1?4:2;
+      const price=zone?"$"+zone.low.toFixed(digits)+"–"+zone.high.toFixed(digits):"구간 보류";
+      const label=element("small",price+(zone&&!compact?" · "+zone.position:""));
+      label.className="wave-zone";
+      return label;
+    }
     function actionLabel(route,bars) {
       const text=waveAction(route,bars);
       const badge=element("b",text);
@@ -1316,7 +1346,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
           <polyline points="${coords.slice(0,split+1).join(" ")}" fill="none" stroke="#62dabb" stroke-width="2"/>
           <polyline points="${coords.slice(split).join(" ")}" fill="none" stroke="${route.color}" stroke-width="2" stroke-dasharray="4 2"/>
           <circle cx="${coords[split][0]}" cy="${coords[split][1]}" r="3" fill="#62dabb"/></svg>`;
-        control.append(phase,actionLabel(route,frames[interval]),trace,element("small",route.activeWave+"파 끝 예상"),element("b","$"+route.points[1].price.toFixed(2)));
+        control.append(phase,actionLabel(route,frames[interval]),rangeLabel(route,frames[interval],true),trace,element("small",route.activeWave+"파 끝 예상"),element("b","$"+route.points[1].price.toFixed(2)));
       } else {
         control.append(element("strong","미확정"),element("small",result.insufficientBars?"시세 부족":result.candidates.length?"5파 조정 후보":"진행 후보 없음"));
       }
@@ -1328,7 +1358,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
       const latest=frames[interval]?.at(-1);
       const stamp=!latest?"시세 없음":interval==="fourHour"?waveTime(latest[0])+" ET 시작":
         new Date((frames.day?.at(-1)??latest)[0]*1000).toISOString().slice(0,10)+" 기준";
-      heading.append(element("strong",label+" · 규칙상 판단"),element("span",stamp));
+      heading.append(element("strong",label+" "+(frames[interval]?.length??0)+"개 · 후보 "+pools[interval].length+"개"),element("span",stamp));
       panel.append(heading);
       if (route) {
         const list=element("div","");
@@ -1347,7 +1377,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
           const name=element("strong",`${index+1} · ${r.direction==="up"?"상승":"하락"}${r.activeWave==="A"?" 조정":" 추세"} · ${r.activeWave}파 ${legUp(r)?"↑":"↓"}`);
           const origin=element("small",(candidate.broad?"큰 파동 · ":"")+"시작 $"+r.anchors[0].price.toFixed(2));
           origin.className="wave-origin";
-          choice.append(name,actionLabel(r,frames[interval]),origin);
+          choice.append(name,actionLabel(r,frames[interval]),origin,rangeLabel(r,frames[interval]));
           list.append(choice);
         });
         panel.append(list);
@@ -1370,6 +1400,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
       element("p","4시간봉은 미국 동부 시간 09:30과 13:30에 시작합니다. 마지막 구간은 정규장 마감까지만 포함하며 진행 중인 봉도 반영합니다."),
       element("p","화살표는 현재 파동 방향, 민트색 점은 현재가, 점선은 예상 경로입니다. 각 미니 차트는 독립적인 가격축을 사용합니다."),
       element("p","후보마다 첫 예상 전환가와 현재가를 비교합니다. 상승 예상이고 직전 봉 종가보다 올랐으면 매수, 하락 예상이고 직전 봉 종가보다 내렸으면 매도입니다. 그 외에는 예상 방향에 따라 매수대기 또는 매도대기로 표시합니다."),
+      element("p","매수·매도 참고 구간은 마지막 전환점 이후 고점(매수) 또는 저점(매도)까지 움직인 폭의 38.2~61.8% 되돌림입니다. 구간 위·아래·내는 현재가 위치입니다. 전환점이 깨지거나 가격 이력이 부족하면 구간 산출을 보류합니다. 대기 여부는 구간 진입과 별개입니다."),
       element("p","저장 시세나 진행 중인 봉도 반영합니다. 단순 규칙에 따른 참고 표시로, 수익률을 검증한 매매 전략이 아닙니다."),
       element("p","작은 움직임을 걸러 큰 파동도 탐색합니다. 4시간봉은 일봉의 고점·저점과 실제 가격이 일치하면 시작점으로 검토합니다. 같은 파동도 시작점이 다르면 별도 후보입니다. 기준·단축·확장은 같은 후보의 예상 길이를 달리한 경로입니다."));
     detail.append(help);

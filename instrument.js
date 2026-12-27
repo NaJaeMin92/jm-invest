@@ -6,7 +6,7 @@ import {setupStockTrades} from "./assets/stock-trades.js?v=162";
 import {setupExecutionFlags} from "./chart-executions.js?v=144";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
 
-import {setupChartTools} from "./chart-tools.js?v=106";
+import {setupChartTools} from "./chart-tools.js?v=107";
 import {orderKinds, needsPrice, populateKinds} from "./orders.js?v=83";
 
 const get = id => document.getElementById(id);
@@ -1260,11 +1260,12 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
       ]);
       if (id !== quoteRequest) return;
       const stored=snapshot?.data;
+      const preferStored=stored?.daily?.length && (!saved || stored.daily.at(-1)[0]>=saved.daily.at(-1)[0]);
+      const history=preferStored?mergeDaily(saved?.daily,stored.daily):saved?.daily;
       const hourly=mergeHourly(saved?.hourly,stored?.hourly,hourSnapshot?.bars,quote?.hourly);
       if (!quote || !quote.fromKiwoom && !quote.cachedAt) {
-        const preferStored=stored?.daily?.length && (!saved || stored.daily.at(-1)[0]>=saved.daily.at(-1)[0]);
         if (preferStored || saved) {
-          quote=preferStored?{...stored,hourly,cachedAt:snapshot.at}:
+          quote=preferStored?{...stored,daily:history,hourly,cachedAt:snapshot.at}:
             {...saved,hourly,cachedAt:saved.asOf*1000};
           renderQuote();
         }
@@ -1275,7 +1276,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
         const asOf = new Date().toISOString().slice(0,10);
         const cached = fullHistory.get(symbol);
         let before = cached?.asOf === asOf ? null : result.before;
-        let bars = mergeDaily(cached?.asOf === asOf ? cached.bars : snapshot?.data?.daily ?? saved?.daily, result.daily);
+        let bars = mergeDaily(cached?.asOf === asOf ? cached.bars : history, result.daily);
         if (quote?.cachedAt) executions.reset();
         quote = {...saved, ...result, hourly:mergeHourly(hourly,result.hourly), daily:bars, fromKiwoom:!result.source};
         if (quote.fromKiwoom) void refreshHours(symbol,id,signal);

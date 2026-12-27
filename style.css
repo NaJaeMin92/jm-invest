@@ -1727,7 +1727,9 @@ a.position-identity { color:inherit; text-decoration:none; }
 #wave-picker button::before {content:"✓ ";font-size:10px;visibility:hidden}
 #wave-picker button[aria-pressed=true]::before {visibility:visible}
 
-.wave-options .wave-origin {grid-column:1/-1;font-size:11px;color:#a5b9cf;text-align:left}
+.wave-options .wave-zone {font-size:11px;color:#d7e6fa;white-space:normal}
+.wave-choice .wave-zone {white-space:normal;line-height:1.2;min-height:2.4em;overflow-wrap:anywhere;text-wrap:balance}
+.wave-options .wave-origin {grid-column:1;white-space:normal;font-size:11px;color:#a5b9cf;text-align:left}
 #wave-picker button {padding:4px 8px;line-height:1.25;font-variant-numeric:tabular-nums}
 #wave-picker button small {display:block;font-size:10px;font-weight:500;margin-top:2px}
 
