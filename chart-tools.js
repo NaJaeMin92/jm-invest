@@ -225,12 +225,11 @@ export function findElliottScenarios(bars) {
     for (const [name,ratio,color] of [
       ["기준",1,"#61d6ff"],["단축",.618,"#ffbf69"],["확장",1.618,"#cd99ff"]
     ]) {
-      let turn, end, limit;
+      let turn, end;
       if (activeWave===3) {
         const floor=Math.max(sign*now,sign*one.price);
         turn=sign*(floor+Math.max(length*.236,sign*two.price+length*1.618-floor)*ratio);
-        limit=one.price;
-        end=turn-sign*Math.min(Math.abs(turn-two.price)*.382,Math.abs(turn-limit)*.75);
+        end=turn-sign*Math.min(Math.abs(turn-two.price)*.382,Math.abs(turn-one.price)*.75);
       } else if (activeWave===5) {
         const floor=Math.max(sign*now,sign*three.price);
         end=sign*(floor+Math.max(length*.236,sign*four.price+length-floor)*ratio);
@@ -247,10 +246,27 @@ export function findElliottScenarios(bars) {
       }
       const path=[{time:current.time,price:now}];
       if (turn!=null) path.push({time:projectedTime(duration*.5),price:turn});
-      const time=projectedTime(duration*(turn==null?1:1.5));
+      let time=projectedTime(duration*(turn==null?1:1.5));
       path.push({time,price:end});
-      const margin=Math.min(length*.06,Math.abs(end-(turn??now))*.25,end*.1,
-        limit==null?Infinity:Math.abs(end-limit)*.5);
+      // Complete the projected impulse without allowing wave 4 to overlap wave 1.
+      if (activeWave<=3) {
+        const third=activeWave===2?end:turn;
+        const thirdLength=Math.abs(third-(activeWave===2?turn:two.price));
+        if (activeWave===2) {
+          end=third-sign*Math.min(thirdLength*.382,Math.abs(third-one.price)*.75);
+          path.push({time:projectedTime(duration*2),price:end});
+        }
+        let fifthLength=Math.max(length*ratio,Math.abs(third-end)+length*.05);
+        if (thirdLength<length) fifthLength=Math.min(fifthLength,thirdLength);
+        end+=sign*fifthLength;
+        time=projectedTime(duration*(activeWave===2?3:2.5));
+        path.push({time,price:end});
+      }
+      path.slice(1).forEach((point,i)=>{
+        point.wave=activeWave+i;
+        point.transition=point.wave===5?"5파 종료":point.wave+"파 종료 / "+(point.wave+1)+"파 시작";
+      });
+      const margin=Math.min(length*.06,Math.abs(end-path.at(-2).price)*.25,end*.1);
       if (!(margin>0) || path.some(p=>p.price<=0)) continue;
       scenarios.push({anchors:points.map(({time,price})=>({time,price})),name,color,direction,activeWave,nextWave:Math.min(5,activeWave+1),
         points:path,invalidation,target:{low:end-margin,high:end+margin,center:end,time}});
@@ -739,7 +755,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       plotBars:24,
       prices:routes.flatMap(r=>r.points.map(p=>p.price))};
     const marks=routes.map(({points,color,name})=>({
-      type:"polyline",points,color,style:"dash",elliott:true,forecast,name
+      type:"polyline",points,color,style:"dash",elliott:true,forecast,name,showTransitions:points===scenario.points
     }));
     saved=[...saved.filter(d=>!d.elliott),...marks].slice(-250);
     forecastBands=true;
@@ -747,7 +763,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     selectedDrawing=null;
     moving=false;
     replay=null;
-    message=`${scenario.activeWave}파 진행 가정 · ${routes.map(r=>r.name).join(" · ")} 경로 · 볼린저밴드(20, ±2σ)는 과거 시세 참고용`;
+    message=`${scenario.activeWave}파 진행 가정 · ${routes.map(r=>r.name).join(" · ")} 경로 · 숫자 화살표는 파동 종료 → 다음 파동 시작`;
     store();
     dialog.close();
     update();
@@ -792,7 +808,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     const card=element("article","");
     card.className="elliott-scenario";
     const direction=scenario.direction==="up"?"상승":"하락";
-    const title=element("strong",`현재 추정 · ${direction} ${scenario.activeWave}파 → ${scenario.nextWave}파`);
+    const title=element("strong",`현재 추정 · ${direction} ${scenario.activeWave}파 진행 중 · 5파 종료까지 예상`);
     const basis=element("span",`${waveTime(scenario.points[0].time)} ET · 종가 $${scenario.points[0].price.toFixed(2)} · 무효화 $${scenario.invalidation.toFixed(2)}`);
     const history=bars.slice(-30).map(b=>b[4]);
     const bands=study({bars,closes:bars.map(b=>b[4]),studies:new Map()},"BOLL").lines
@@ -809,10 +825,16 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       ${bands.map(line=>`<polyline fill="none" stroke="#8587ff" stroke-width="1.2" points="${line.map((v,i)=>v==null?"":[5+185*i/(history.length-1),y(v)]).join(" ")}"/>`).join("")}
       <polyline fill="none" stroke="#bdd0e4" stroke-width="2" points="${history.map((v,i)=>[5+185*i/(history.length-1),y(v)]).join(" ")}"/>
       ${routes.map(r=>`<polyline fill="none" stroke="${r.color}" stroke-width="2" stroke-dasharray="5 3" points="${r.points.map(p=>[x(p.time),y(p.price)]).join(" ")}"/>`).join("")}
+      ${scenario.points.slice(1).map((p,i)=>`<circle cx="${x(p.time)}" cy="${y(p.price)}" r="3" fill="${scenario.color}"/><text x="${Math.min(342,x(p.time))}" y="${Math.max(10,Math.min(123,y(p.price)+(p.price>scenario.points[i].price?-6:13)))}" text-anchor="middle" font-size="10" fill="${scenario.color}" stroke="#102638" stroke-width="3" paint-order="stroke">${p.wave===5?"5끝":p.wave+"→"+(p.wave+1)}</text>`).join("")}
       <text x="190" y="131" text-anchor="middle" fill="#bdd0e4" font-size="10">현재</text></svg>`;
     card.append(title,basis,preview,element("small","보라색 · 볼린저밴드(20, ±2σ) · 실제 종가 기준, 예상 경로 계산에는 미사용"));
+    for (const p of scenario.points.slice(1)) {
+      const label=element("small",`${scenario.name} · $${p.price.toFixed(2)} · ${p.transition} 예상`);
+      label.style.color=scenario.color;
+      card.append(label);
+    }
     routes.forEach((r,i)=>{
-      const row=element("small",`${i+1} · ${r.name}  ${r.points.slice(1).map(p=>"$"+p.price.toFixed(2)).join(" → ")}`);
+      const row=element("small",`${i+1} · ${r.name}  ${r.points.slice(1).map(p=>p.wave+"파 $"+p.price.toFixed(2)).join(" → ")}`);
       row.style.color=r.color;
       card.append(row);
     });

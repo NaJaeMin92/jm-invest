@@ -79,6 +79,12 @@ test("projects the next wave from the latest candle for active wave two through 
     const result=findElliottScenarios(bars);
     assert.equal(result.scenarios.length,3);
     const [scenario]=result.scenarios;
+    for (const route of result.scenarios) {
+      assert.deepEqual(route.points.slice(1).map(p=>p.wave),[2,3,4,5].filter(w=>w>=active));
+      assert.equal(route.points.at(-1).transition,"5파 종료");
+      assert.equal(route.points.at(-1).time,route.target.time);
+      assert.ok(route.points.every((p,i)=>!i || p.time>route.points[i-1].time));
+    }
     assert.equal(scenario.activeWave,active);
     assert.equal(scenario.nextWave,next);
     assert.equal(scenario.points[0].time,latest[0]);

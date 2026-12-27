@@ -76,6 +76,27 @@ export function renderAnnotations(ctx, drawings, view, selected) {
       ctx.fillRect(x - 2, y - 2, 4, 4);
     }
   }
+  // Label one reference path after all alternatives so dashed lines cannot cover the text.
+  const reference=drawings.find(d=>d.showTransitions);
+  if (reference) {
+    ctx.font="bold 11px system-ui";
+    ctx.textAlign="center";
+    ctx.setLineDash([]);
+    reference.points.slice(1).forEach((p,i)=>{
+      const x=view.xAt(p.time),y=view.y(p.price);
+      const text=p.wave===5?"5파 끝":p.wave+"→"+(p.wave+1);
+      const w=ctx.measureText(text).width+6;
+      const cx=Math.min(view.width-w/2,Math.max(w/2,x));
+      const cy=Math.max(view.top+9,Math.min(view.bottom-9,y+(p.price>reference.points[i].price?-13:13)));
+      ctx.fillStyle="#10172a";
+      ctx.fillRect(cx-w/2,cy-8,w,16);
+      ctx.fillStyle=reference.color;
+      ctx.fillText(text,cx,cy+4);
+      ctx.beginPath();
+      ctx.arc(x,y,3,0,Math.PI*2);
+      ctx.fill();
+    });
+  }
   ctx.restore();
   return (px,py) => {
     if (px<0 || px>view.width || py<view.top || py>view.bottom) return null;
