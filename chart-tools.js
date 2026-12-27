@@ -208,6 +208,7 @@ export function findElliottWaves(bars,{currentOnly=false}={}) {
 }
 
 const elliottFrames = [
+  ["fourHour","4시간"],
   ["day","일봉"],
   ["week","주봉"],
   ["month","월봉"]
@@ -902,7 +903,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     const routes=waveOptions({[interval]:chart.bars})[interval].map(c=>c.scenarios[0]);
     const inputs={price:chart.bars[index][4],index,rsi:chart.strength[index],routes,
       guides:priceGuides(chart,interval),asOf};
-    const caption=symbol+" · "+elliottFrames.find(([key])=>key===interval)[1]+" · "+new Date(asOf*1000).toISOString().slice(0,10);
+    const caption=symbol+" · "+elliottFrames.find(([key])=>key===interval)[1]+" · "+(interval==="fourHour"?waveTime(asOf)+" ET 시작":new Date(asOf*1000).toISOString().slice(0,10));
     evidence={...tradeEvidence(inputs),caption};
     evidenceButton.dataset.tone=evidence.tone;
     evidenceButton.setAttribute("aria-label","매매근거 · "+evidence.label);
@@ -958,9 +959,9 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     }
     const frames=getElliottFrames?.();
     const pools=frames && frameWaveMarks(frames);
-    const target=pools && [frame,"day","week","month"].find(key=>pools[key]?.length);
+    const target=pools && [frame,"day",...viewKeys].find(key=>pools[key]?.length);
     if (!target) {
-      message="일·주·월봉에 현재 표시할 파동 후보가 없습니다.";
+      message="4시간·일·주·월봉에 현재 표시할 파동 후보가 없습니다.";
       update();
       return;
     }
@@ -1216,7 +1217,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       const control=button("",()=>select(interval));
       control.className="wave-choice";
       control.setAttribute("aria-controls",panel.id);
-      control.append(element("span",label+(pools[interval].length>1?" · 후보 "+(selection[interval]+1):"")));
+      control.append(element("span",label+(pools[interval].length>1?" · "+(selection[interval]+1)+"번":"")));
       if (route) {
         const up=legUp(route);
         const phase=element("strong",route.activeWave+"파 "+(up?"↑":"↓"));
@@ -1240,7 +1241,10 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       panel.setAttribute("aria-label",label+" 상세");
       const heading=element("div","");
       heading.className="wave-heading";
-      heading.append(element("strong",label+" · 규칙상 판단"),element("span",frames[interval]?.length ? new Date((frames.day?.at(-1)??frames[interval].at(-1))[0]*1000).toISOString().slice(0,10)+" 기준" : "시세 없음"));
+      const latest=frames[interval]?.at(-1);
+      const stamp=!latest?"시세 없음":interval==="fourHour"?waveTime(latest[0])+" ET 시작":
+        new Date((frames.day?.at(-1)??latest)[0]*1000).toISOString().slice(0,10)+" 기준";
+      heading.append(element("strong",label+" · 규칙상 판단"),element("span",stamp));
       panel.append(heading);
       if (route) {
         const list=element("div","");
@@ -1266,17 +1270,18 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
         panel.append(element("p","현재 데이터 시점에서 미완성 파동 조건을 확인하지 못했습니다."));
       }
       if (currentScenario.scenarios.length) appendElliottScenario(panel,currentScenario.scenarios,interval,label,frames[interval]);
-      if (result.insufficientBars) panel.append(element("p","분석에 최소 20개 봉이 필요합니다."));
+      if (result.insufficientBars) panel.append(element("p","분석에 최소 20개 봉이 필요합니다. 현재 "+result.barCount+"개"));
       for (const [index,candidate] of result.candidates.entries()) {
         appendElliottCandidate(panel,candidate,index,interval,label);
       }
       detail.append(panel);
     }
     const available=items.filter(item=>item.available);
-    select(state?.key??available.find(item=>item.key===frame)?.key ?? available[0]?.key ?? "day");
+    select(state?.key??(viewKeys.includes(frame)?frame:available.find(item=>item.key==="day")?.key??available[0]?.key??"day"));
     const help=element("details","");
     help.className="wave-help";
     help.append(element("summary","차트 읽는 법과 후보 선정 기준"),
+      element("p","4시간봉은 미국 동부 시간 09:30과 13:30에 시작합니다. 마지막 구간은 정규장 마감까지만 포함하며 진행 중인 봉도 반영합니다."),
       element("p","화살표는 현재 파동 방향, 민트색 점은 현재가, 점선은 예상 경로입니다. 각 미니 차트는 독립적인 가격축을 사용합니다."),
       element("p","후보마다 첫 예상 전환가와 현재가를 비교합니다. 상승 예상이고 직전 봉 종가보다 올랐으면 매수, 하락 예상이고 직전 봉 종가보다 내렸으면 매도입니다. 그 외에는 예상 방향에 따라 매수대기 또는 매도대기로 표시합니다."),
       element("p","저장 시세나 진행 중인 봉도 반영합니다. 단순 규칙에 따른 참고 표시로, 수익률을 검증한 매매 전략이 아닙니다."),

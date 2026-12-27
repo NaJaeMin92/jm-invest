@@ -1,7 +1,8 @@
 const dayMs = 86400000;
 const blockDays = 84;
-const barSeconds = {minute:60, five:300, hour:3600};
+const barSeconds = {minute:60, five:300, hour:3600, fourHour:14400};
 const nyDate = new Intl.DateTimeFormat("en-CA", {timeZone:"America/New_York", year:"numeric", month:"2-digit", day:"2-digit"});
+const sessionHour=new Intl.DateTimeFormat("en-GB",{timeZone:"America/New_York",hour:"2-digit",hourCycle:"h23"});
 const nyTime = new Intl.DateTimeFormat("ko-KR", {
   timeZone:"America/New_York", year:"numeric", month:"2-digit", day:"2-digit",
   hour:"2-digit", minute:"2-digit", second:"2-digit", hourCycle:"h23"
@@ -58,6 +59,7 @@ export function executionGroups(view, records) {
   for (const record of records) {
     const index = duration ? intradayIndex(bars,start,end,record.time,duration) : indices.get(period(Date.parse(record.day) / dayMs,frame));
     if (index == null || index < 0) continue;
+    if (frame==="fourHour" && Number(sessionHour.format(record.time*1000))>=16) continue;
     const key = index + "/" + record.side;
     if (!groups.has(key)) groups.set(key,{index,side:record.side,records:[]});
     const group = groups.get(key);

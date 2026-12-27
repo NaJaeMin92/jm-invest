@@ -176,7 +176,7 @@ test("each timeframe is evaluated independently and in daily-first order",()=>{
   const day=candles([110,100,120,110,115]);
   const month=candles([150,120,135,100]);
   const counts=findElliottScenariosByFrame({day,month});
-  assert.deepEqual(Object.keys(counts),["day","week","month"]);
+  assert.deepEqual(Object.keys(counts),["fourHour","day","week","month"]);
   assert.deepEqual(counts.day,findElliottScenariosByFrame({day}).day);
 });
 

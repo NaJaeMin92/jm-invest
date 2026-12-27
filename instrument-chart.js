@@ -4,10 +4,35 @@ import {renderAnnotations} from "./chart-annotations.js?v=63";
 
 // Bars are ordered [timestamp, open, high, low, close, volume].
 export function isIntraday(interval) {
-  return interval === "minute" || interval === "five" || interval === "hour";
+  return interval === "minute" || interval === "five" || interval === "hour" || interval === "fourHour";
+}
+
+// Regular US session, anchored to the New York open even across DST changes.
+const marketClock=new Intl.DateTimeFormat("en-GB",{
+  timeZone:"America/New_York",hour:"2-digit",minute:"2-digit",hourCycle:"h23"
+});
+function fourHourBars(source) {
+  const groups=[];
+  for (const bar of source) {
+    const [hour,minute]=marketClock.format(bar[0]*1000).split(":").map(Number);
+    const elapsed=hour*60+minute-570;
+    if (elapsed<0 || elapsed>=390) continue;
+    const start=bar[0]-(elapsed%240)*60;
+    const last=groups.at(-1);
+    if (!last || last[0]!==start) {
+      groups.push([start,bar[1],bar[2],bar[3],bar[4],bar[5]??0]);
+    } else {
+      last[2]=Math.max(last[2],bar[2]);
+      last[3]=Math.min(last[3],bar[3]);
+      last[4]=bar[4];
+      last[5]+=bar[5]??0;
+    }
+  }
+  return groups;
 }
 
 export function aggregate(bars, interval) {
+  if (interval==="fourHour") return fourHourBars(bars);
   if (interval === "minute" || interval === "hour" || interval === "day") return bars;
   const groups = [];
   let lastKey;

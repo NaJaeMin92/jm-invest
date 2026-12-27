@@ -1,11 +1,11 @@
 import {savedTime} from "./assets/device-cache.js?v=162";
 import {trendStyles,historicalDiagonals,horizontalLevels} from "./assets/chart-trends.js?v=116";
-import {prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=160";
+import {aggregate, prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=161";
 import {setupStockTrades} from "./assets/stock-trades.js?v=162";
-import {setupExecutionFlags} from "./chart-executions.js?v=143";
+import {setupExecutionFlags} from "./chart-executions.js?v=144";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
 
-import {setupChartTools} from "./chart-tools.js?v=101";
+import {setupChartTools} from "./chart-tools.js?v=102";
 import {orderKinds, needsPrice, populateKinds} from "./orders.js?v=83";
 
 const get = id => document.getElementById(id);
@@ -574,20 +574,23 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
   const tools = setupChartTools({
     redraw:draw, moveTo, getView:()=>({start,windowSize}), alternatives:[...savedQuotes],
     getEvidenceChart(interval) {
+      if (interval==="fourHour") return {chart,asOf:chart?.bars.at(-1)?.[0]};
       if (!quote?.daily?.length) return {};
       return {chart:frame===interval?chart:prepareChart(quote.daily,interval),asOf:quote.daily.at(-1)[0]};
     },
     priceGuides,
     getFinerBars(interval) {
-      if (interval==="day") return quote?.hourly??[];
+      if (interval==="day" || interval==="fourHour") return quote?.hourly??[];
       if (interval==="week") return quote?.daily??[];
       if (interval==="month") return prepareChart(quote?.daily??[],"week").bars;
       return [];
     },
     getElliottFrames() {
       if (!quote?.daily?.length) return null;
-      return Object.fromEntries(["day","week","month"].map(interval=>
-        [interval,prepareChart(quote.daily,interval).bars]));
+      return {
+        fourHour:aggregate(quote.hourly??[],"fourHour"),day:quote.daily,
+        week:aggregate(quote.daily,"week"),month:aggregate(quote.daily,"month")
+      };
     },
     fitWaveStart(time) {
       if (!chart) return;
@@ -611,7 +614,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     async loadComparison(symbol, interval) {
       const data = await publicQuote(symbol);
       if (!data) return null;
-      const bars = interval === "hour" ? data.hourly : isIntraday(interval) ? await minuteBars(symbol) : data.daily;
+      const bars = interval === "hour" || interval==="fourHour" ? data.hourly : isIntraday(interval) ? await minuteBars(symbol) : data.daily;
       return bars.length ? prepareChart(bars, interval) : null;
     }
   });
@@ -956,7 +959,8 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     const anchor = preserve && chart?.bars[start]?.[0];
     const atLatest = start === lastStart;
     chart = source?.length ? prepareChart(source, frame) : null;
-    if (!chart) {
+    if (!chart?.bars.length) {
+      chart=null;
       overview.hidden=true;
       diagonalButton.setAttribute("aria-pressed","false");
     }
@@ -998,11 +1002,33 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     }
     return minuteCache.get(symbol);
   }
+  function showFourHours(preserve) {
+    finishFrame(quote?.hourly,preserve);
+    chartStatus.hidden=Boolean(chart);
+    if (!chart) chartStatus.textContent="4시간봉을 구성할 정규장 시간봉이 없습니다.";
+    get("stock-time").textContent=chart
+      ? "4시간봉 · "+intradayStamp.format(chart.bars.at(-1)[0]*1000)+" ET 시작" : "";
+  }
+  async function refreshHours(symbol,id,signal) {
+    try {
+      const response=await loadChart(symbol,"hour",null,signal);
+      if (id!==quoteRequest || current!==symbol || !response?.bars?.length || !quote) return;
+      const recent=aggregate(response.bars,"fourHour");
+      const previous=aggregate(quote.hourly??[],"fourHour");
+      if (!recent.length || recent.at(-1)[0]<previous.at(-1)?.[0]) return;
+      const first=response.bars[0][0];
+      quote.hourly=[...(quote.hourly??[]).filter(b=>b[0]<first),...response.bars];
+      void writeSnapshot(symbol,"intraday:hour",{at:Date.now(),day:"",bars:response.bars});
+      void writeSnapshot(symbol,"chart",{at:Date.now(),data:quote});
+      if (frame==="fourHour") showFourHours(Boolean(chart));
+      else if (chart && !isIntraday(frame)) finishFrame(quote.daily,true);
+    } catch { /* Retain the last available hourly series. */ }
+  }
   async function setFrame(value) {
     const id = ++requestId;
     endDrag();
     frame = value;
-    get("chart-session-picker").hidden = !isIntraday(value) || !quote?.fromKiwoom;
+    get("chart-session-picker").hidden = value==="fourHour" || !isIntraday(value) || !quote?.fromKiwoom;
     chartStatus.hidden = true;
     const intraday = get("stock-intraday");
     if (isIntraday(value)) get("stock-intraday-label").textContent = intraday.querySelector('[data-frame="'+value+'"]').textContent;
@@ -1010,6 +1036,10 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     intraday.open=false;
     for (const button of get("stock-frames").querySelectorAll("button")) {
       button.setAttribute("aria-pressed", String(button.dataset.frame === frame));
+    }
+    if (value==="fourHour") {
+      showFourHours(false);
+      return;
     }
     if (!quote || !isIntraday(value) || value === "hour" && !quote.fromKiwoom) {
       if (quote) get("stock-time").textContent = quote.cachedAt ? "저장 시세 · "+savedTime(quote.cachedAt) : "";
@@ -1097,6 +1127,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     get("stock-price").title = [quote.fromKiwoom ? "Kiwoom" : quote.source || "Snapshot", when].filter(Boolean).join(" · ");
     get("stock-frames").hidden=false;
     if (!preserve || !chart) setFrame(frame);
+    else if (frame==="fourHour") showFourHours(true);
     else if (!isIntraday(frame)) finishFrame(quote.daily, true);
   }
   async function loadInstrumentQuote(symbol) {
@@ -1127,7 +1158,8 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
         let before = cached?.asOf === asOf ? null : result.before;
         let bars = mergeDaily(cached?.asOf === asOf ? cached.bars : snapshot?.data?.daily ?? saved?.daily, result.daily);
         if (quote?.cachedAt) executions.reset();
-        quote = {...saved, ...result, daily:bars, fromKiwoom:!result.source};
+        quote = {...saved, ...result, hourly:result.hourly??quote?.hourly??saved?.hourly, daily:bars, fromKiwoom:!result.source};
+        if (quote.fromKiwoom) void refreshHours(symbol,id,signal);
         renderQuote(Boolean(chart));
         const at=Date.now();
         if (bars.length) writeSnapshot(symbol,"chart",{at,data:quote});
