@@ -1,4 +1,4 @@
-import {defaultRsiLevels, indicatorNames, signalsAt} from "./technical-indicators.js?v=76";
+import {defaultRsiLevels, indicatorNames, signalsAt, study} from "./technical-indicators.js?v=76";
 
 const get = id => document.getElementById(id);
 const types = {
@@ -44,21 +44,21 @@ function button(label, run, selected) {
   return control;
 }
 
-function extractElliottPivots(bars) {
+function extractElliottPivots(bars,detail=false) {
   if (!Array.isArray(bars)) return {candles:[],pivots:[],minimumSwing:0,insufficientBars:true};
   const candles = bars.map((bar,index) => ({
     index, time:bar?.[0], high:bar?.[2], low:bar?.[3], close:bar?.[4]
   })).filter(bar => Number.isFinite(bar.time) && Number.isFinite(bar.high) &&
     Number.isFinite(bar.low) && Number.isFinite(bar.close) && bar.high >= bar.low);
-  if (candles.length < 20) return {candles,pivots:[],minimumSwing:0,insufficientBars:true};
+  if (candles.length < (detail?3:20)) return {candles,pivots:[],minimumSwing:0,insufficientBars:true};
 
   const sample = candles.slice(-40);
   const averageRange = sample.reduce((total,bar,index) => {
     const previous = sample[index-1]?.close ?? bar.close;
     return total + Math.max(bar.high-bar.low,Math.abs(bar.high-previous),Math.abs(bar.low-previous));
   },0) / sample.length;
-  const minimumSwing = Math.max(averageRange*1.15,Math.abs(candles.at(-1).close)*0.0035);
-  const span = 2, extrema = [];
+  const minimumSwing = Math.max(averageRange*1.15,Math.abs(candles.at(-1).close)*0.0035)*(detail ? 0.4 : 1);
+  const span = detail?1:2, extrema = [];
   for (let index=span; index<candles.length-span; index+=1) {
     const candle = candles[index];
     let high = true, low = true;
@@ -79,6 +79,35 @@ function extractElliottPivots(bars) {
     }
   }
   return {candles,pivots,minimumSwing,insufficientBars:false};
+}
+
+// Use smaller confirmed swings on the same timeframe. Never invent intermediate prices.
+export function elliottDetails(bars,anchors=[]) {
+  const {pivots}=extractElliottPivots(bars,true);
+  const color="#4ee6c4";
+  const marks=[];
+  function add(points) {
+    if (points.length<3) return;
+    marks.push({type:"polyline",points,color,style:"dash",detail:true});
+    const prices=points.map(p=>p.price*Math.sign(points[1].price-points[0].price));
+    const [a,b,c,d,e,f]=prices;
+    const impulse=points.length===6 && b>a && c>a && c<b && d>b && e>b && e<d &&
+      f>d && d-c>=Math.min(b-a,f-e);
+    const zigzag=points.length===4 && b>a && c>a && c<b && d>b;
+    const labels=impulse?["i","ii","iii","iv","v"]:zigzag?["a","b","c"]:null;
+    if (labels) points.slice(1).forEach((point,i)=>marks.push({
+      type:"note",points:[point],text:"("+labels[i]+")",color,detail:true
+    }));
+  }
+  if (anchors.length<2) add(pivots);
+  for (let i=1;i<anchors.length;i++) {
+    const from=anchors[i-1],to=anchors[i],up=to.price>from.price;
+    const inner=pivots.filter(p=>p.time>from.time && p.time<to.time);
+    if (inner[0]?.kind===(up?"low":"high")) inner.shift();
+    if (inner.at(-1)?.kind===(up?"high":"low")) inner.pop();
+    add([from,...inner,to]);
+  }
+  return marks;
 }
 
 function directionOf(points) {
@@ -223,7 +252,7 @@ export function findElliottScenarios(bars) {
       const margin=Math.min(length*.06,Math.abs(end-(turn??now))*.25,end*.1,
         limit==null?Infinity:Math.abs(end-limit)*.5);
       if (!(margin>0) || path.some(p=>p.price<=0)) continue;
-      scenarios.push({name,color,direction,activeWave,nextWave:Math.min(5,activeWave+1),
+      scenarios.push({anchors:points.map(({time,price})=>({time,price})),name,color,direction,activeWave,nextWave:Math.min(5,activeWave+1),
         points:path,invalidation,target:{low:end-margin,high:end+margin,center:end,time}});
     }
     return {scenarios,pivotCount:pivots.length,insufficientBars:false};
@@ -516,11 +545,12 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
         update();
       };
       for (const name of overlays) onPrice.append(button(indicatorNames[name], event => {
-        const selected = !options.overlays.includes(name);
+        const selected = !activeOverlays(saved.some(m=>m.forecast)).includes(name);
+        if (name==="BOLL") forecastBands=false;
         options.overlays = selected ? [...options.overlays,name] : options.overlays.filter(value=>value!==name);
         event.currentTarget.setAttribute("aria-pressed",String(selected));
         update();
-      },options.overlays.includes(name)));
+      },activeOverlays(saved.some(m=>m.forecast)).includes(name)));
       for (const name of lower) below.append(button(indicatorNames[name] || "None",()=>{
         options.lower = options.lower === name ? "none" : name;
         form.hidden = options.lower !== "RSI";
@@ -649,6 +679,33 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
   dialog.addEventListener("cancel",event=>event.stopPropagation());
   dialog.addEventListener("close",()=>{compareRequest+=1;});
 
+  const detailButton=get("chart-elliott-detail");
+  let detailsOn=false,forecastBands=true;
+  function activeOverlays(forecast) {
+    return forecast && forecastBands && !options.overlays.includes("BOLL")
+      ? [...options.overlays,"BOLL"] : options.overlays;
+  }
+  function setDetails(on) {
+    detailsOn=on;
+    detailButton.setAttribute("aria-pressed",String(on));
+    detailButton.textContent=on?"세부파동 숨기기":"세부파동 보기";
+  }
+  function detailMarks(marks) {
+    const main=marks.find(m=>m.elliott && m.type==="polyline");
+    const anchors=main?.forecast ? main.forecast.anchors : main?.points;
+    const {start,windowSize}=getView();
+    const bars=series.bars.slice(start,start+windowSize);
+    return elliottDetails(bars,anchors);
+  }
+  detailButton.onclick=()=>{
+    if (!series) return;
+    setDetails(!detailsOn);
+    if (detailsOn) options.layers.drawings=true;
+    message=!detailsOn?"":detailMarks(saved).length
+      ? "민트색 점선 · 실제 봉의 세부 변곡점 (조건을 충족한 구간만 번호 표시)"
+      : "이 구간에는 확인된 세부 변곡점이 부족합니다.";
+    update();
+  };
   function currentMarks(marks,bars) {
     if (!marks.some(m=>m.elliott)) return marks;
     const latest=bars.at(-1);
@@ -678,18 +735,19 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
   }
   function drawElliottScenario(routes) {
     const [scenario]=routes;
-    const forecast={startTime:scenario.points[0].time,endTime:scenario.target.time,
+    const forecast={anchors:[...scenario.anchors,scenario.points[0]],startTime:scenario.points[0].time,endTime:scenario.target.time,
       plotBars:24,
       prices:routes.flatMap(r=>r.points.map(p=>p.price))};
     const marks=routes.map(({points,color,name})=>({
       type:"polyline",points,color,style:"dash",elliott:true,forecast,name
     }));
     saved=[...saved.filter(d=>!d.elliott),...marks].slice(-250);
+    forecastBands=true;
     options.layers.drawings=true;
     selectedDrawing=null;
     moving=false;
     replay=null;
-    message=`${scenario.activeWave}파 진행 가정 · ${routes.map(r=>r.name).join(" · ")} 경로 · 예측/매매 신호가 아닙니다.`;
+    message=`${scenario.activeWave}파 진행 가정 · ${routes.map(r=>r.name).join(" · ")} 경로 · 볼린저밴드(20, ±2σ)는 과거 시세 참고용`;
     store();
     dialog.close();
     update();
@@ -737,7 +795,9 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     const title=element("strong",`현재 추정 · ${direction} ${scenario.activeWave}파 → ${scenario.nextWave}파`);
     const basis=element("span",`${waveTime(scenario.points[0].time)} ET · 종가 $${scenario.points[0].price.toFixed(2)} · 무효화 $${scenario.invalidation.toFixed(2)}`);
     const history=bars.slice(-30).map(b=>b[4]);
-    const values=[...history,...routes.flatMap(r=>r.points.map(p=>p.price))];
+    const bands=study({bars,closes:bars.map(b=>b[4]),studies:new Map()},"BOLL").lines
+      .map(line=>line.values.slice(-history.length));
+    const values=[...history,...bands.flat().filter(Number.isFinite),...routes.flatMap(r=>r.points.map(p=>p.price))];
     const min=Math.min(...values),max=Math.max(...values);
     const y=price=>116-104*(price-min)/(max-min||1);
     const preview=element("div","");
@@ -746,10 +806,11 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     preview.innerHTML=`<svg viewBox="0 0 360 132" width="100%" role="img" aria-label="최근 종가와 현재부터의 예상 경로">
       <rect x="190" width="170" height="124" fill="#ffffff08"/>
       <path d="M190 0V124" stroke="#8296ad" stroke-dasharray="3 4"/>
+      ${bands.map(line=>`<polyline fill="none" stroke="#8587ff" stroke-width="1.2" points="${line.map((v,i)=>v==null?"":[5+185*i/(history.length-1),y(v)]).join(" ")}"/>`).join("")}
       <polyline fill="none" stroke="#bdd0e4" stroke-width="2" points="${history.map((v,i)=>[5+185*i/(history.length-1),y(v)]).join(" ")}"/>
       ${routes.map(r=>`<polyline fill="none" stroke="${r.color}" stroke-width="2" stroke-dasharray="5 3" points="${r.points.map(p=>[x(p.time),y(p.price)]).join(" ")}"/>`).join("")}
       <text x="190" y="131" text-anchor="middle" fill="#bdd0e4" font-size="10">현재</text></svg>`;
-    card.append(title,basis,preview);
+    card.append(title,basis,preview,element("small","보라색 · 볼린저밴드(20, ±2σ) · 실제 종가 기준, 예상 경로 계산에는 미사용"));
     routes.forEach((r,i)=>{
       const row=element("small",`${i+1} · ${r.name}  ${r.points.slice(1).map(p=>"$"+p.price.toFixed(2)).join(" → ")}`);
       row.style.color=r.color;
@@ -837,7 +898,10 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       series = next;
       symbol = nextSymbol;
       frame = nextFrame;
+      setDetails(false);
+      detailButton.hidden=!next;
       saved = next ? currentMarks(readDrawings(),next.bars) : [];
+      forecastBands=true;
       get("chart-type").hidden = !series;
       get("chart-tools").hidden = !series;
       if (dialog.open) dialog.close();
@@ -848,9 +912,13 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       const marks = replay
         ? saved.filter(mark => mark.points.every(point => point.time <= series.bars[replay.end-1][0]))
         : saved.filter(mark=>!mark.forecast || mark.forecast.startTime===series?.bars.at(-1)?.[0]);
-      return {...options, selectedDrawing, drawings:pending?.points.length ? [...marks,pending] : marks,
+      const forecast=marks.find(mark=>mark.forecast)?.forecast;
+      const details=detailsOn && !replay && series ? detailMarks(marks) : [];
+      const drawings=[...marks,...details];
+      if (pending?.points.length) drawings.push(pending);
+      return {...options, overlays:activeOverlays(forecast), selectedDrawing, drawings,
         compare:comparison?.mode === "compare" ? {...comparison.chart,symbol:comparison.symbol} : null,
-        forecast:marks.find(mark=>mark.forecast)?.forecast,
+        forecast,
         end:replay?.end};
     },
     secondary() { return comparison?.mode === "dual" ? comparison : null; },

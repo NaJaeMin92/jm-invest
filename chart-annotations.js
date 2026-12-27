@@ -23,7 +23,7 @@ export function renderAnnotations(ctx, drawings, view, selected) {
     ctx.lineWidth = drawing === selected ? 2.5 : 1.3;
     ctx.setLineDash(strokes[drawing.style] || []);
     const targetsForDrawing = [];
-    targets.push([drawing, targetsForDrawing]);
+    if (!drawing.detail) targets.push([drawing, targetsForDrawing]);
     const points = drawing.points.map(p => [view.xAt(p.time), view.y(p.price)]);
     const [[x, y], second, third] = points;
     function line(path) {
@@ -36,7 +36,7 @@ export function renderAnnotations(ctx, drawings, view, selected) {
     else if (drawing.type === "vertical") line([[x, view.top], [x, view.bottom]]);
     else if (drawing.type === "note") {
       ctx.fillRect(x - 2, y - 2, 4, 4);
-      ctx.fillText(drawing.text, x + 5, y - 6);
+      ctx.fillText(drawing.text, x + 5, drawing.detail ? Math.min(view.bottom-2,y+15) : y-6);
       targetsForDrawing.push([[x,y],[x+ctx.measureText(drawing.text).width+5,y-6]]);
     } else if (drawing.type === "extended" && second) {
       const [endX, endY] = second;

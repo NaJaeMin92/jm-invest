@@ -140,3 +140,18 @@ test("current panel excludes old impulses and breached pullbacks in both directi
     assert.equal(view.start+view.windowSize,bars.length);
   }
 });
+
+import {elliottDetails} from "../chart-tools.js";
+
+test("detail uses real inner turns and keeps parent endpoints",()=>{
+  for (const values of [[100,120,110,145,128,150],[150,130,140,105,122,100],[100,120,110,145]]) {
+    const bars=candles(values);
+    const anchors=[bars[0],bars.at(-1)].map(b=>({time:b[0],price:b[4]}));
+    const [line,...notes]=elliottDetails(bars,anchors);
+    assert.deepEqual([line.points[0],line.points.at(-1)],anchors);
+    assert.equal(notes.length,values.length-1);
+    assert.equal(notes[0].text,values.length===6?"(i)":"(a)");
+    for (const p of line.points.slice(1,-1)) assert.ok(bars[p.time].slice(2,4).includes(p.price));
+  }
+  assert.deepEqual(elliottDetails(candles([100,120,140])),[]);
+});

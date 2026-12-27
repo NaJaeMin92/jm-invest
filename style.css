@@ -1592,3 +1592,4 @@ a.position-identity { color:inherit; text-decoration:none; }
 .stock-realized small { white-space:nowrap; }
 
 .trade-page[data-keyboard-open] #bottom-nav { visibility:hidden; }
+#chart-test-actions #chart-elliott-detail[aria-pressed="true"] { background:#103d39; color:#69f4d5; border-color:#4ee6c4; }
