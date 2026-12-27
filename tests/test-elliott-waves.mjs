@@ -114,3 +114,14 @@ test("bearish projections have distinct targets and share the last close",()=>{
     assert.ok(s.points[1].time<s.target.time);
   }
 });
+
+import {elliottViewport} from "../instrument-chart.js";
+
+test("selected Elliott wave fits the chart even outside the latest 55 bars",()=>{
+  const bars=Array.from({length:400},(_,i)=>[1000+i]);
+  for (const [first,last] of [[0,40],[60,90],[100,220],[350,399]]) {
+    const view=elliottViewport(bars,{start:bars[first][0],end:bars[last][0]});
+    assert.ok(view.start>=0 && view.start<=first);
+    assert.ok(view.start+view.windowSize>last && view.start+view.windowSize<=bars.length);
+  }
+});

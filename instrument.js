@@ -1,11 +1,11 @@
 import {savedTime} from "./assets/device-cache.js?v=162";
 import {trendStyles} from "./assets/chart-trends.js?v=82";
-import {prepareChart, drawChart, isIntraday, visibleBars} from "./instrument-chart.js?v=146";
+import {prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=147";
 import {setupStockTrades} from "./assets/stock-trades.js?v=162";
 import {setupExecutionFlags} from "./chart-executions.js?v=143";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
 
-import {setupChartTools} from "./chart-tools.js?v=83";
+import {setupChartTools} from "./chart-tools.js?v=84";
 import {orderKinds, needsPrice, populateKinds} from "./orders.js?v=83";
 
 const get = id => document.getElementById(id);
@@ -578,8 +578,12 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
       return Object.fromEntries(["day","week","month"].map(interval=>
         [interval,prepareChart(quote.daily,interval).bars]));
     },
-    selectElliottFrame(interval) {
-      return setFrame(interval);
+    async selectElliottFrame(interval,candidate) {
+      await setFrame(interval);
+      if (!candidate || !chart) return;
+      ({start,windowSize}=elliottViewport(chart.bars,candidate));
+      lastStart=chart.bars.length-windowSize;
+      area.classList.toggle("pannable",lastStart>0);
     },
     async loadComparison(symbol, interval) {
       const data = await publicQuote(symbol);

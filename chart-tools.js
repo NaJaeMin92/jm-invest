@@ -638,7 +638,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     const colors=["#c45bff","#58d7ff","#ff8cbb","#ffc857","#70dfaa","#ff9070"];
     const color=colors[index%colors.length];
     const wave={type:"polyline",points:candidate.points.map(({time,price})=>({time,price})),
-      color,style:"dot",elliott:true};
+      color,style:"solid",elliott:true};
     const labels=candidate.points.slice(1).map((point,labelIndex)=>({
       type:"note",points:[{time:point.time,price:point.price}],text:String(labelIndex+1),color,elliott:true
     }));
@@ -671,7 +671,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     update();
   }
   function waveTime(stamp) {
-    return new Intl.DateTimeFormat("ko-KR",{timeZone:"America/New_York",month:"2-digit",day:"2-digit",
+    return new Intl.DateTimeFormat("ko-KR",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit",
       hour:"2-digit",minute:"2-digit"}).format(stamp*1000);
   }
   function appendElliottCandidate(panel,candidate,index,interval,label) {
@@ -686,7 +686,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     const choose=button(`${label}으로 전환해 그리기`,async()=>{
       choose.disabled=true;
       try {
-        await selectElliottFrame(interval);
+        await selectElliottFrame(interval,candidate);
         if (!series) throw new Error(`${label} 차트 데이터를 불러오지 못했습니다.`);
         drawElliottCandidate(candidate,index);
       } catch (error) {
