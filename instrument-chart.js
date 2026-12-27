@@ -45,12 +45,12 @@ function rsi(values) {
 
 export const visibleBars = 35;
 
-export function elliottViewport(bars, candidate) {
+export function elliottViewport(bars, candidate, currentSize=visibleBars) {
   const first=bars.findIndex(bar=>bar[0]===candidate.start);
   const last=bars.findIndex(bar=>bar[0]===candidate.end);
   if (first<0 || last<first) throw new Error("시세가 변경되었습니다. 후보를 다시 선택하세요.");
   const span=bars.length-first;
-  const windowSize=Math.min(bars.length,Math.max(visibleBars,span+2*Math.ceil(span*.15)));
+  const windowSize=Math.min(bars.length,Math.max(currentSize,span));
   const start=bars.length-windowSize;
   return {start,windowSize};
 }

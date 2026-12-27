@@ -1,6 +1,6 @@
 import {savedTime} from "./assets/device-cache.js?v=162";
 import {trendStyles} from "./assets/chart-trends.js?v=82";
-import {prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=151";
+import {prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=152";
 import {setupStockTrades} from "./assets/stock-trades.js?v=162";
 import {setupExecutionFlags} from "./chart-executions.js?v=143";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
@@ -584,11 +584,13 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
         [interval,prepareChart(quote.daily,interval).bars]));
     },
     async selectElliottFrame(interval,candidate) {
+      // Keep the user's zoom. Only widen the window to fit an actual historical wave.
+      const size=frame===interval && chart ? windowSize : visibleBars;
       await setFrame(interval);
-      fullScale=!candidate;
-      if (!candidate || !chart) return;
-      ({start,windowSize}=elliottViewport(chart.bars,candidate));
-      lastStart=chart.bars.length-windowSize;
+      if (!chart) return;
+      windowSize=candidate ? elliottViewport(chart.bars,candidate,size).windowSize : size;
+      lastStart=Math.max(0,chart.bars.length-windowSize);
+      start=lastStart;
       area.classList.toggle("pannable",lastStart>0);
     },
     async loadComparison(symbol, interval) {

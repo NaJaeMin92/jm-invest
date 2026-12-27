@@ -161,3 +161,10 @@ test("detail uses real inner turns and keeps parent endpoints",()=>{
   }
   assert.deepEqual(elliottDetails(candles([100,120,140])),[]);
 });
+
+test("drawing a wave keeps zoom and only widens to include its first candle",()=>{
+  const bars=Array.from({length:100},(_,i)=>[i]);
+  const candidate={start:82,end:97};
+  assert.deepEqual(elliottViewport(bars,candidate,20),{start:80,windowSize:20});
+  assert.deepEqual(elliottViewport(bars,candidate,12),{start:82,windowSize:18});
+});
