@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  waveHierarchy,
   findElliottScenarios,
   findElliottScenariosByFrame,
   findElliottWaves,
@@ -182,4 +183,19 @@ test("parent corrective direction ranks competing child counts and missing paren
   assert.equal(nested.fit,2);
   assert.equal(nested.scenarios[0].activeWave,2);
   assert.equal(nested.scenarios[0].direction,"down");
+});
+
+test("hierarchy distinguishes current direction, wave position and missing links",()=>{
+  const count=(activeWave,direction,interval,inside=true)=>({
+    scenarios:[{activeWave,direction}],links:interval?[{interval,inside}]:[]
+  });
+  const month=count(4,"up"),week=count(2,"down","month"),day=count(3,"up","week");
+  const result=waveHierarchy({month,week,day});
+  assert.equal(result.direction,"주·일만 같은 방향");
+  assert.equal(result.structure,"상위 기간 내 형성");
+  assert.deepEqual(result.rows.map(r=>r.stage),["후반","초반","중반"]);
+  assert.equal(waveHierarchy({week,day}).direction,"주·일 같은 방향");
+  assert.equal(waveHierarchy({month,day}).structure,"연결 미확정");
+  assert.equal(waveHierarchy({month,week,day:count(3,"up","week",false)}).structure,"시작 구간 불일치");
+  assert.equal(waveHierarchy({month:count(3,"up"),week,day:count(1,"up","week")}).direction,"세 주기 모두 상승");
 });

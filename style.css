@@ -1635,3 +1635,11 @@ a.position-identity { color:inherit; text-decoration:none; }
 .wave-targets {display:grid;column-gap:3px;row-gap:4px;align-items:center;text-align:right}
 .wave-targets small {font-size:clamp(10px,3vw,13px);letter-spacing:-.02em}
 .wave-choice:focus-visible {outline:2px solid #c0e9ff;outline-offset:-3px}
+.wave-relation,.wave-path {display:flex;align-items:center;flex-wrap:wrap;gap:5px;font-size:12px}
+.wave-relation {justify-content:space-between;padding:7px 10px;background:#1a3044;border-radius:9px;color:#bfe3ff}
+.wave-relation span,.wave-path span {color:#acbed3}
+.wave-path span:first-child {margin-right:auto}
+.wave-path b {color:#dbc9ff;white-space:nowrap}
+.wave-path b:last-child {color:#a3e9cf}
+.wave-choice strong + small {color:#d2dbea}
+@media(max-width:365px){.wave-relation,.wave-path {font-size:11px;gap:4px}}

@@ -349,9 +349,37 @@ export function findElliottScenarios(bars,parents=[]) {
     {scenarios:[],pivotCount:pivots.length,insufficientBars:false};
 }
 
+function legUp(route) {
+  return (route.direction==="up")===(route.activeWave%2===1);
+}
+
+// Compare active legs separately from the impulse-direction score used to rank counts.
+export function waveHierarchy(counts) {
+  const rows=["month","week","day"].map((key,i)=>{
+    const r=counts[key]?.scenarios?.[0];
+    if (!r) return null;
+    const n=r.activeWave;
+    return {wave:n,up:legUp(r),stage:n<=2?"초반":n===3?"중반":"후반",
+      kind:n%2?"추진":"조정",link:counts[key].links?.find(l=>l.interval===(i===1?"month":"week"))};
+  });
+  const [m,w,d]=rows;
+  let direction="방향 비교 보류";
+  if (m && w && d) {
+    direction=m.up===w.up && w.up===d.up ? "세 주기 모두 "+(m.up?"상승":"하락")
+      : (w.up===d.up?"주·일":m.up===w.up?"월·주":"월·일")+"만 같은 방향";
+  } else if (rows.filter(Boolean).length===2) {
+    const [a,b]=rows.map((r,i)=>r&&i).filter(i=>i!==null);
+    direction=["월","주","일"][a]+"·"+["월","주","일"][b]+(rows[a].up===rows[b].up?" 같은 방향":" 반대 방향");
+  }
+  const links=[w?.link,d?.link];
+  const structure=links.some(l=>l&&!l.inside)?"시작 구간 불일치":
+    links.every(l=>l?.inside)?"상위 기간 내 형성":"연결 미확정";
+  return {rows,direction,structure};
+}
+
 function legContext(route,interval,frames) {
   const pivot=route.anchors.at(-1);
-  const up=(route.direction==="up")===(route.activeWave%2===1);
+  const up=legUp(route);
   const next=frames[interval].find(b=>b[0]>pivot.time)?.[0] ?? Infinity;
   // Aggregated bars are stamped at their open. Use the actual extremum day when available.
   const day=frames.day?.findLast(b=>b[0]>=pivot.time && b[0]<next && b[up?3:2]===pivot.price);
@@ -914,6 +942,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     const analyzed=findElliottWavesByFrame(frames);
     const scenarios=findElliottScenariosByFrame(frames);
     const order=[...elliottFrames].reverse();
+    const hierarchy=waveHierarchy(scenarios);
     const choices=element("div","");
     choices.className="wave-choices";
     choices.setAttribute("role","group");
@@ -926,7 +955,10 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       }
       dialog.scrollTop=0;
     }
-    results.append(choices);
+    const relation=element("div","");
+    relation.className="wave-relation";
+    relation.append(element("strong",hierarchy.direction),element("span",hierarchy.structure));
+    results.append(choices,relation);
     for (const [interval,label] of order) {
       const result=analyzed[interval];
       const currentScenario=scenarios[interval];
@@ -939,7 +971,8 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       control.setAttribute("aria-controls",panel.id);
       control.append(element("span",label));
       if (route) {
-        const up=(route.direction==="up")===(route.activeWave%2===1);
+        const up=legUp(route);
+        const row=hierarchy.rows[items.length];
         const phase=element("strong",route.activeWave+"파 "+(up?"↑":"↓"));
         phase.style.color=up?"#69e6c0":"#ffa2a9";
         const trace=element("span","");
@@ -952,7 +985,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
           <polyline points="${coords.slice(0,split+1).join(" ")}" fill="none" stroke="#d3bbff" stroke-width="2"/>
           <polyline points="${coords.slice(split).join(" ")}" fill="none" stroke="${route.color}" stroke-width="2" stroke-dasharray="4 2"/>
           <circle cx="${coords[split][0]}" cy="${coords[split][1]}" r="3" fill="white"/></svg>`;
-        control.append(phase,trace,element("small",route.activeWave+"파 끝 예상"),element("b","$"+route.points[1].price.toFixed(2)));
+        control.append(phase,element("small",row.stage+" · "+row.kind),trace,element("small",route.activeWave+"파 끝 예상"),element("b","$"+route.points[1].price.toFixed(2)));
       } else {
         control.append(element("strong","미확정"),element("small",result.insufficientBars?"시세 부족":result.candidates.length?"5파 조정 후보":"진행 후보 없음"));
       }
@@ -964,12 +997,23 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       heading.append(element("strong",label+" 상세"),element("span",frames[interval]?.length ? new Date(frames[interval].at(-1)[0]*1000).toISOString().slice(0,10)+" 기준" : "시세 없음"));
       panel.append(heading);
       const notes=element("div","");
+      if (route) {
+        const path=element("div","");
+        path.className="wave-path";
+        path.append(element("span","파동 위치 추정"));
+        for (let i=0;i<items.length;i++) {
+          const row=hierarchy.rows[i];
+          if (i) path.append(element("span",row?.link?.inside?"›":"∥"));
+          path.append(element("b",order[i][1]+(row?" ①②③④⑤"[row.wave]:" ?")));
+        }
+        panel.append(path);
+      }
       if (currentScenario.links?.length) {
         const reasons=currentScenario.links.map(l=>{
           const name=l.interval==="month"?"월봉":"주봉";
-          return name+" "+l.wave+"파 "+(!l.inside?"시작 전부터 형성":l.aligned?"내부 · 같은 방향":"내부 · 반대 방향");
+          return name+" "+l.wave+"파"+(!l.inside?"보다 먼저 시작":l.aligned?"와 추세 일치":"와 추세 반대");
         });
-        notes.append(element("p",`상위 파동 적합도 ${currentScenario.fit}/${2*reasons.length} · ${reasons.join(" / ")}`));
+        notes.append(element("p",`후보 점수 ${currentScenario.fit}/${2*reasons.length} · ${reasons.join(" / ")}`));
       } else if (interval!=="month" && currentScenario.scenarios.length) {
         notes.append(element("p","상위 파동 미확정 · 독립 분석"));
       }
@@ -981,7 +1025,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       for (const [index,candidate] of result.candidates.entries()) {
         appendElliottCandidate(panel,candidate,index,interval,label);
       }
-      if (notes.childElementCount) panel.append(notes);
+      if (notes.childElementCount) (panel.querySelector(".elliott-scenario details")??panel).append(notes);
       results.append(panel);
     }
     const available=items.filter(item=>item.available);
@@ -990,7 +1034,9 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     help.className="wave-help";
     help.append(element("summary","차트 읽는 법과 후보 선정 기준"),
       element("p","화살표는 현재 파동 방향, 흰 점은 현재가, 점선은 예상 경로입니다. 각 미니 차트는 독립적인 가격축을 사용합니다."),
-      element("p","월봉 → 주봉 → 일봉 순으로 분석합니다. 상위 파동이 시작된 뒤 형성된 후보에 1점, 방향까지 같으면 1점을 더합니다."),
+      element("p","초반(1·2파), 중반(3파), 후반(4·5파)은 5파 중 순서입니다. 남은 시간을 의미하지 않습니다."),
+      element("p","›는 하위 후보가 상위 파동 기간 안에서 시작했다는 뜻입니다. 세부파동 번호까지 검증한 것은 아닙니다. ∥는 연결되지 않은 독립 추정입니다."),
+      element("p","방향 비교는 현재 진행 중인 파동 기준입니다. 후보 점수는 상위 파동 시작 이후 형성되면 1점, 하위 추세가 상위 진행 방향과 같으면 1점을 더합니다. 조정 중에는 추세와 진행 방향이 반대입니다."),
       element("p","완성된 5파는 마지막 변곡점 이후 5파 소요 기간 이내(최소 2봉, 최대 10봉)의 조정만 표시합니다. 예상 경로는 비율에 따른 가정이며 매매 신호가 아닙니다."));
     results.append(help);
     body.append(results);
