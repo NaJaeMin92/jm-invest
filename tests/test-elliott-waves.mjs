@@ -215,3 +215,30 @@ test("view agreement separates the trend from a corrective move and requires nes
   assert.notEqual(compareWaveViews(counts,"week","day").kind,"match");
   assert.equal(compareWaveViews({},"day","month").kind,"unknown");
 });
+
+import {waveOptions, selectedViews, compareCandidate} from "../chart-tools.js";
+
+test("alternative counts are distinct from price variations and can be compared independently",()=>{
+  const day=candles([110,100,120,110,115]);
+  const frames={day,week:day,month:day};
+  const pools=waveOptions(frames);
+  assert.ok(pools.day.length>=2);
+  const keys=pools.day.map(c=>c.scenarios[0].direction+c.scenarios[0].activeWave);
+  assert.equal(new Set(keys).size,keys.length);
+  const selected={month:0,week:0,day:1};
+  const views=selectedViews(frames,pools,selected);
+  assert.equal(views.day.scenarios,pools.day[1].scenarios);
+  assert.equal(views.week.scenarios,pools.week[0].scenarios);
+  const comparison=compareCandidate(frames,pools,selected,"day",0);
+  assert.equal(comparison.matches.length,2);
+  assert.deepEqual(selected,{month:0,week:0,day:1});
+  assert.equal(compareCandidate({day},waveOptions({day}),{},"day",0).level,"비교 제한");
+});
+
+test("a recent completed impulse can provide a separate ABC interpretation",()=>{
+  const day=candles([110,100,120,110,145,128,150,144]);
+  const correction=waveOptions({day}).day.find(c=>c.scenarios[0].activeWave==="A");
+  assert.deepEqual(correction.scenarios[0].points.slice(1).map(p=>p.wave),["A","B","C"]);
+  assert.equal(correction.scenarios[0].direction,"down");
+  assert.equal(correction.scenarios[0].anchors.length,6);
+});

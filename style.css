@@ -1665,46 +1665,32 @@ a.position-identity { color:inherit; text-decoration:none; }
   .wave-choice strong {font-size:13px}
 }
 
-/* A single chart tool strip, separate from the order actions. */
-#analysis-dock {
-  margin:5px 12px 4px;padding:4px;border-radius:19px;
-  background:linear-gradient(170deg,#202d3c,#19232f);
-  box-shadow:inset 0 0 0 1px #afc8e41a,0 3px 9px #050b121f;
-}
-#chart-test-actions {display:grid;grid-template-columns:1.05fr 1.1fr 1fr;gap:3px}
-#chart-test-actions button {
-  display:flex;align-items:center;justify-content:center;gap:6px;
-  min-width:0;min-height:44px;padding:0 2px;border-radius:15px;
-  font:600 clamp(12px,3.3vw,14px)/1.2 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;
-  white-space:nowrap;letter-spacing:-.025em;color:#d2dce7;touch-action:manipulation;
-  transition:background-color .15s,color .15s;
-}
-#chart-test-actions button[hidden],#chart-panel:has(#market-chart[hidden]) #analysis-dock {display:none}
-#chart-test-actions svg {width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-#chart-test-actions svg.dock-arrow {width:11px;height:11px;stroke-width:1.5;margin-left:-3px}
-#chart-test-actions #chart-elliott-candidates {background:#2b4050;color:#a6efd8}
-#chart-test-actions button[aria-pressed=true] {background:#9de9d0;color:#102e2b}
-#chart-test-actions button:active {filter:brightness(1.23)}
-#chart-test-actions button:focus-visible {outline:2px solid #9edbff;outline-offset:-2px}
-#analysis-dock #diagonal-overview {margin:0 0 4px;padding:5px 8px;border-radius:14px;background:#101b29}
-@media(max-width:365px) {
-  #analysis-dock {margin-inline:6px}
-  #chart-test-actions button {font-size:11.5px;gap:4px}
-  #chart-test-actions svg {width:17px;height:17px}
-  #chart-test-actions svg.dock-arrow {display:none}
-}
 @media(max-width:700px) and (orientation:portrait) {
-  #stock-detail:not(.expanded) #market-chart:not([hidden]) {height:clamp(318px,calc(100dvh - 480px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),620px)}
+  #stock-detail:not(.expanded) #market-chart:not([hidden]) {height:clamp(318px,calc(100dvh - 425px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),620px)}
 }
 
 @media(max-width:700px) {
-  #analysis-dock {position:sticky;bottom:calc(var(--stock-order-bottom) + var(--stock-order-height) + 3px);z-index:3}
   #stock-detail:not(.expanded) .instrument-quote {display:flex;align-items:center;flex-wrap:wrap;gap:2px 12px;padding-block:0 6px}
   #stock-detail:not(.expanded) .quote-time {padding-bottom:0}
   #stock-detail:not(.expanded) .stock-view-picker {margin-block:3px}
 }
-@media(max-width:700px) and (max-height:750px) {
-  #analysis-dock {order:-1;position:static;margin-block:3px 6px}
-  #analysis-dock #diagonal-overview {order:1;margin:4px 0 0}
-  #analysis-dock {display:flex;flex-direction:column}
-}
+
+.stock-view-row {display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px clamp(5px,2vw,14px)}
+.stock-view-row .stock-view-picker {margin:0;align-self:center;gap:1px;padding:3px}
+.stock-view-row .stock-view-picker button {padding-inline:clamp(6px,2.55vw,13px);white-space:nowrap;font-size:clamp(11.5px,3.3vw,13px);min-height:38px;letter-spacing:-.03em;touch-action:manipulation}
+#chart-test-actions {margin-left:auto}
+#stock-detail.expanded #chart-test-actions {display:flex}
+#stock-detail:has(#chart-panel[hidden],#market-chart[hidden]) #chart-test-actions {display:none}
+.stock-view-row button:active {background:#30414d}
+.stock-view-row button:focus-visible {outline:2px solid #96ded3;outline-offset:-2px}
+#stock-detail:has(#chart-tool-dialog[open][data-section=elliott]) #chart-elliott-candidates {background:#30414d;color:var(--txt)}
+@media(max-width:355px){.stock-view-row .stock-view-picker button{padding-inline:6px}}
+.wave-options {display:grid;gap:4px}
+#chart-tool-body .wave-options button {display:grid;grid-template-columns:1fr 1fr;gap:3px 8px;align-items:center;padding:6px 9px;min-height:46px;border-radius:10px;background:#152437;border-color:#293c54;font-size:12px;font-variant-numeric:tabular-nums}
+#chart-tool-body .wave-options button[aria-pressed=true] {background:#1d394a;border-color:#76d3be;color:#dbfff6}
+.wave-options button :nth-child(even) {text-align:right}
+.wave-options button span,.wave-options button b {font-size:11px;font-weight:500;color:#afbed3}
+.wave-options [data-match=match],.wave-options [data-level="높음"] {color:#7ce0bd}
+.wave-options [data-match=partial] {color:#ffd097}
+.wave-options [data-match=opposite] {color:#ff9ea6}
+.wave-options button[aria-pressed=true] strong::before {content:"✓ ";color:#7ce0bd}

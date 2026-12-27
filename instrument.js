@@ -1,11 +1,11 @@
 import {savedTime} from "./assets/device-cache.js?v=162";
 import {trendStyles,historicalDiagonals,horizontalLevels} from "./assets/chart-trends.js?v=116";
-import {prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=157";
+import {prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=158";
 import {setupStockTrades} from "./assets/stock-trades.js?v=162";
 import {setupExecutionFlags} from "./chart-executions.js?v=143";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
 
-import {setupChartTools} from "./chart-tools.js?v=95";
+import {setupChartTools} from "./chart-tools.js?v=96";
 import {orderKinds, needsPrice, populateKinds} from "./orders.js?v=83";
 
 const get = id => document.getElementById(id);
@@ -647,12 +647,6 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     diagonalButton.setAttribute("aria-pressed",String(on));
     overview.hidden=!on;
     draw();
-    if (on && !get("stock-order-bar").hidden && getComputedStyle(get("analysis-dock")).position==="sticky") {
-      const dock=get("analysis-dock");
-      const limit=get("stock-order-bar").getBoundingClientRect().top-6;
-      const overflow=dock.previousElementSibling.getBoundingClientRect().bottom+5+dock.offsetHeight-limit;
-      if (overflow>0) dialog.scrollTop+=overflow;
-    }
   };
   function updateDiagonals(end) {
     if (overview.hidden) return [];

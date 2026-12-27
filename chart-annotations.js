@@ -85,7 +85,7 @@ export function renderAnnotations(ctx, drawings, view, selected) {
     reference.points.slice(1).forEach((p,i)=>{
       const x=view.xAt(p.time),y=view.y(p.price);
       if (y<view.top || y>view.bottom) return;
-      const text=p.wave===5?"5파 끝":p.wave+"→"+(p.wave+1);
+      const text=p.wave===5 || p.wave==="C" ? p.wave+"파 끝" : p.wave+"→"+(p.wave==="A"?"B":p.wave==="B"?"C":p.wave+1);
       const w=ctx.measureText(text).width+6;
       const cx=Math.min(view.width-w/2,Math.max(w/2,x));
       const cy=Math.max(view.top+9,Math.min(view.bottom-9,y+(p.price>reference.points[i].price?-13:13)));

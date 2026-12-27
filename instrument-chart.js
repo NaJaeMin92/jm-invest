@@ -1,6 +1,6 @@
 import {chartTrends, trendStyles} from "./assets/chart-trends.js?v=116";
 import {study} from "./technical-indicators.js?v=76";
-import {renderAnnotations} from "./chart-annotations.js?v=61";
+import {renderAnnotations} from "./chart-annotations.js?v=62";
 
 // Bars are ordered [timestamp, open, high, low, close, volume].
 export function isIntraday(interval) {
