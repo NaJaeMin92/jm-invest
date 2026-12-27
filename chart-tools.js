@@ -1051,7 +1051,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
   }
   function highlightMatch(control,matches,caption=false) {
     if (!matches?.length) return;
-    const text="◆ "+matches.join(" · ");
+    const text=matches.join(" · ");
     control.classList.add("wave-match");
     control.title=[control.title,"일치 "+matches.join(" · ")].filter(Boolean).join(" · ");
     control.setAttribute("aria-description",control.title);
@@ -1457,7 +1457,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     help.append(element("summary","차트 읽는 법과 후보 선정 기준"),
       element("p","4시간봉은 미국 동부 시간 09:30과 13:30에 시작합니다. 마지막 구간은 정규장 마감까지만 포함하며 진행 중인 봉도 반영합니다."),
       element("p","화살표는 현재 파동 방향, 민트색 점은 현재가, 점선은 예상 경로입니다. 각 미니 차트는 독립적인 가격축을 사용합니다."),
-      element("p","4시간봉과 일봉은 서로 일치하는 후보만 표시합니다. 금색 테두리와 ◆는 다른 시간대에서 추세와 진행 파동, 예상 방향이 같고 각 전환점이 큰 봉 한 개 이내, 가격 차이 0.5% 이내이며 첫 예상가 차이가 1% 이내인 후보입니다. 일치 여부는 예측 확률을 뜻하지 않습니다."),
+      element("p","4시간봉과 일봉은 서로 일치하는 후보만 표시합니다. 연결 아이콘 옆에는 일치하는 시간대와 후보 번호가 표시됩니다. 추세·진행 파동·예상 방향이 같고 각 전환점의 시간 차이가 큰 봉 한 개 이내, 가격 차이가 0.5% 이내이며 첫 예상가 차이가 1% 이내일 때 일치로 판단합니다. 일치 여부는 예측 확률을 뜻하지 않습니다."),
       element("p","상승 예상은 매수, 하락 예상은 매도 관점입니다. 구간 도달 전에는 대기, 진입하면 매수구간·매도구간입니다. 구간 안에서 매수 관점은 직전 봉 종가보다 오르면 매수, 매도 관점은 내리면 매도로 표시합니다. 진입 후 예상 방향으로 벗어나면 추격주의, 반대쪽 경계를 넘으면 재분석입니다."),
       element("p","매수·매도 참고 구간은 마지막 전환점 이후 고점(매수) 또는 저점(매도)까지 움직인 폭의 38.2~61.8% 되돌림입니다. 구간 위·아래·내는 현재가 위치입니다. 전환점이 깨지거나 가격 이력이 부족하면 구간 산출을 보류합니다."),
       element("p","저장 시세나 진행 중인 봉도 반영합니다. 단순 규칙에 따른 참고 표시로, 수익률을 검증한 매매 전략이 아닙니다."),

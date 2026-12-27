@@ -1618,7 +1618,7 @@ a.position-identity { color:inherit; text-decoration:none; }
 #chart-tool-dialog[data-section="elliott"] #chart-tool-body,.elliott-timeframes,.elliott-timeframe,.elliott-scenario {grid-template-columns:minmax(0,1fr);min-width:0}
 .wave-choices {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;width:100%;min-width:0}
 #chart-tool-body .wave-choice {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:100%;min-width:0;padding:8px 4px;border-radius:12px;background:#19273c;text-align:center;line-height:1.2;font-variant-numeric:tabular-nums}
-#chart-tool-body .wave-choice[aria-pressed=true] {background:#203b56;border-color:#75caff;box-shadow:inset 0 0 0 1px #75caff}
+#chart-tool-body .wave-choice[aria-pressed=true] {background:#203b56;border-color:#75caff}
 .wave-choice span {width:100%;color:#c1d1e7;font-size:clamp(10px,2.9vw,12px);white-space:nowrap}
 .wave-choice strong {font-size:clamp(14px,4vw,17px)}
 .wave-choice svg {display:block;width:100%;height:clamp(36px,10vw,55px)}
@@ -1682,10 +1682,10 @@ a.position-identity { color:inherit; text-decoration:none; }
 @media(max-width:355px){.stock-view-row .stock-view-picker button{padding-inline:6px}}
 .wave-options {display:grid;gap:4px}
 #chart-tool-body .wave-options button {display:grid;grid-template-columns:1fr auto;gap:3px 8px;align-items:center;padding:6px 9px;min-height:46px;border-radius:10px;background:#152437;border-color:#293c54;font-size:12px;font-variant-numeric:tabular-nums}
-#chart-tool-body .wave-options button[aria-pressed=true] {background:#1d394a;border-color:#76d3be;color:#dbfff6}
+#chart-tool-body .wave-options button[aria-pressed=true] {background:#203b56;border-color:#78baff;color:#edf6ff}
 .wave-options button :nth-child(even) {text-align:right}
 .wave-options button span,.wave-options button b {font-size:11px;font-weight:500;color:#afbed3}
-.wave-options button[aria-pressed=true] strong::before {content:"✓ ";color:#7ce0bd}
+.wave-options button[aria-pressed=true] strong::before {content:"✓ ";color:#89c7ff}
 
 @media(max-width:480px){
   .stock-view-row {padding-inline:4px;gap:3px}
@@ -1693,7 +1693,7 @@ a.position-identity { color:inherit; text-decoration:none; }
   .stock-view-row .stock-view-picker button {letter-spacing:-.05em;min-height:40px}
 }
 
-.elliott-timeframes b.wave-action {font-size:12px;font-weight:650;color:#efce8c}
+.elliott-timeframes b.wave-action {font-size:12px;font-weight:650;color:#c3c9ed}
 .elliott-timeframes b.wave-action[data-action="매수"] {color:#69e6c0}
 .elliott-timeframes b.wave-action[data-action="매도"] {color:#ffa2a9}
 [data-tone=green] {--signal:#69e6ae}
@@ -1762,9 +1762,28 @@ a.position-identity { color:inherit; text-decoration:none; }
 #soxl-box #soxl-target {font-size:16px}
 #stock-detail:has(#chart-panel[hidden]) #soxl-controls {display:none}
 #stock-detail:has(#wave-picker:not([hidden]),#diagonal-overview:not([hidden])) #market-chart:not([hidden]) {height:clamp(270px,38dvh,500px)}
-.elliott-timeframes b.wave-action[data-action$="구간"] {color:#ffe478}
+.elliott-timeframes b.wave-action[data-action$="구간"] {color:#a9d7ff}
 .elliott-timeframes b.wave-action[data-action="재분석"] {color:#ff838a}
 .elliott-timeframes b.wave-action:is([data-action="추격주의"],[data-action="판단 보류"]) {color:#c1ccde}
 #stock-frames button {touch-action:manipulation}
-#wave-picker button.wave-match,#chart-tool-body .wave-options button.wave-match,#chart-tool-body .wave-choice.wave-match {border-color:#edbf66;box-shadow:none}
-#wave-picker .wave-peer,.wave-options .wave-peer {grid-column:1/-1;color:#f3cf86;font-size:10px;text-align:left}
+/* Cross-timeframe matches share a quiet tint. Selection keeps the stronger accent. */
+#wave-picker button.wave-match[aria-pressed=false],
+#chart-tool-body :is(.wave-options button,.wave-choice).wave-match[aria-pressed=false] {
+  border-color:#415a77;
+  background:linear-gradient(120deg,#1c3047,#172538);
+}
+#wave-picker .wave-peer,.wave-options .wave-peer {
+  grid-column:1/-1;display:flex;align-items:center;gap:4px;
+  color:#a3c9ef;font-size:10.5px;font-weight:500;line-height:1.3;text-align:left;
+}
+.wave-peer::before {
+  content:"";flex:none;width:13px;height:13px;background:currentColor;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M10 7l3-3a5 5 0 017 7l-3 3M14 17l-3 3a5 5 0 01-7-7l3-3M8 16l8-8'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.wave-choice.wave-match span {color:#afd5ff}
+#chart-tool-body .wave-choice[aria-pressed=true] span {color:#fff;font-weight:600}
+#wave-picker button small:not(.wave-peer) {color:#b6c6d9}
+.wave-heading {gap:8px;flex-wrap:wrap;row-gap:2px}
+.wave-heading strong {white-space:nowrap}
+.wave-heading span {margin-left:auto}
+@media(max-width:365px){.wave-heading {font-size:12px}.wave-heading span {font-size:10px}}
