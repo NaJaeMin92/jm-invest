@@ -88,8 +88,8 @@ function directionOf(points) {
     point.kind===((index%2===0)===(direction==="up")?"low":"high")) ? direction : null;
 }
 
-export function findElliottWaves(bars) {
-  const {pivots,insufficientBars}=extractElliottPivots(bars);
+export function findElliottWaves(bars,{currentOnly=false}={}) {
+  const {candles,pivots,insufficientBars}=extractElliottPivots(bars);
   if (insufficientBars) return {candidates:[],pivotCount:0,insufficientBars:true};
 
   function ratioFit(value, low, ideal, high) {
@@ -128,11 +128,26 @@ export function findElliottWaves(bars) {
   }
 
   const candidates = [];
-  for (let start=0; start<=pivots.length-6; start+=1) {
+  const first=currentOnly ? Math.max(0,pivots.length-6) : 0;
+  for (let start=first; start<=pivots.length-6; start+=1) {
     const points = pivots.slice(start,start+6);
     if (!directionOf(points)) continue;
     const candidate = describe(points);
-    if (candidate) candidates.push(candidate);
+    if (!candidate) continue;
+    if (currentOnly) {
+      // Only the first pullback from the latest confirmed fifth wave is relevant.
+      const [origin,,,,four,five]=points;
+      const age=candles.at(-1).index-five.index;
+      if (age>Math.min(10,Math.max(2,five.index-four.index))) continue;
+      const up=candidate.direction==="up";
+      const tail=candles.filter(bar=>bar.time>five.time);
+      if (!tail.length || tail.some(bar=>up
+        ? bar.high>five.price || bar.low<=origin.price
+        : bar.low<five.price || bar.high>=origin.price)) continue;
+      if (up ? tail.at(-1).close>=five.price : tail.at(-1).close<=five.price) continue;
+      candidate.age=age;
+    }
+    candidates.push(candidate);
   }
   candidates.sort((a,b)=>b.end-a.end || b.score-a.score || b.size-a.size);
   return {candidates,pivotCount:pivots.length,insufficientBars:false};
@@ -149,7 +164,7 @@ export function findElliottWavesByFrame(frames) {
     const bars = frames?.[interval];
     return [interval,{
       barCount:Array.isArray(bars) ? bars.length : 0,
-      ...findElliottWaves(bars)
+      ...findElliottWaves(bars,{currentOnly:true})
     }];
   }));
 }
@@ -165,7 +180,7 @@ export function findElliottScenarios(bars) {
     .filter(interval=>interval>0).sort((a,b)=>a-b);
   const barSeconds=intervals[Math.floor(intervals.length/2)] ?? 86400;
   const projectedTime=(barsAhead)=>current.time+Math.max(1,Math.round(barsAhead))*barSeconds;
-  const maxPatternAge=Math.max(16,Math.ceil(Math.max(1,lastPivot.index-previousPivot.index)*3));
+  const maxPatternAge=Math.min(16,Math.max(2,(lastPivot.index-previousPivot.index)*3));
   if (current.index-lastPivot.index>maxPatternAge) {
     return {scenarios:[],pivotCount:pivots.length,insufficientBars:false};
   }
@@ -634,13 +649,22 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
   dialog.addEventListener("cancel",event=>event.stopPropagation());
   dialog.addEventListener("close",()=>{compareRequest+=1;});
 
+  function currentMarks(marks,bars) {
+    if (!marks.some(m=>m.elliott)) return marks;
+    const latest=bars.at(-1);
+    const current=findElliottWaves(bars,{currentOnly:true}).candidates[0];
+    return marks.filter(m=>!m.elliott || (m.forecast
+      ? m.forecast.startTime===latest?.[0] && m.points[0].price===latest?.[4]
+      : current && current.end===m.waveEnd && current.start===m.waveStart));
+  }
   function drawElliottCandidate(candidate,index) {
     const colors=["#c45bff","#58d7ff","#ff8cbb","#ffc857","#70dfaa","#ff9070"];
     const color=colors[index%colors.length];
-    const wave={type:"polyline",points:candidate.points.map(({time,price})=>({time,price})),
+    const identity={waveStart:candidate.start,waveEnd:candidate.end};
+    const wave={...identity,type:"polyline",points:candidate.points.map(({time,price})=>({time,price})),
       color,style:"solid",elliott:true};
     const labels=candidate.points.slice(1).map((point,labelIndex)=>({
-      type:"note",points:[{time:point.time,price:point.price}],text:String(labelIndex+1),color,elliott:true
+      ...identity,type:"note",points:[{time:point.time,price:point.price}],text:String(labelIndex+1),color,elliott:true
     }));
     saved=[...saved.filter(drawing=>!drawing.elliott),wave,...labels].slice(-250);
     options.layers.drawings=true;
@@ -677,7 +701,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
   function appendElliottCandidate(panel,candidate,index,interval,label) {
     const card=element("article","");
     card.className="elliott-candidate";
-    const title=element("strong",`${candidate.direction==="up"?"상승":"하락"} 후보 ${index+1} · 적합도 ${candidate.score}/100`);
+    const title=element("strong",`${candidate.direction==="up"?"상승":"하락"} 후보 ${index+1} · 5파 종료 후 ${candidate.age}봉 · 적합도 ${candidate.score}/100`);
     const dates=element("span",`${waveTime(candidate.start)} – ${waveTime(candidate.end)} ET`);
     const prices=element("small",candidate.points.map((point,pointIndex)=>
       `${pointIndex===0?"시작":pointIndex+"파"} ${point.price.toFixed(2)}`).join(" · "));
@@ -688,7 +712,11 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       try {
         await selectElliottFrame(interval,candidate);
         if (!series) throw new Error(`${label} 차트 데이터를 불러오지 못했습니다.`);
-        drawElliottCandidate(candidate,index);
+        const current=findElliottWaves(series.bars,{currentOnly:true}).candidates[0];
+        if (!current || current.start!==candidate.start || current.end!==candidate.end) {
+          throw new Error("현재 유효한 후보가 아닙니다. 다시 분석하세요.");
+        }
+        drawElliottCandidate(current,index);
       } catch (error) {
         choose.disabled=false;
         const status=panel.querySelector(".elliott-draw-status") || element("p","");
@@ -763,8 +791,8 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       const panel=element("section","");
       panel.className="elliott-timeframe";
       panel.append(
-        element("h4",`${label} · 완성 후보 ${result.candidates.length}개 · 진행 시나리오 ${currentScenario.scenarios.length}개`),
-        element("p",`${result.barCount}개 캔들 · 피벗 ${result.pivotCount}개`)
+        element("h4",`${label} · 조정 중인 5파 후보 ${result.candidates.length}개 · 진행 시나리오 ${currentScenario.scenarios.length}개`),
+        element("p",frames[interval]?.length ? `마지막 봉 ${waveTime(frames[interval].at(-1)[0])} ET` : "시세 없음")
       );
       if (!currentScenario.scenarios.length) {
         panel.append(element("p","현재 데이터 시점에서 미완성 파동 조건을 확인하지 못했습니다."));
@@ -775,7 +803,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       } else if (!result.candidates.length) {
         panel.append(element("p",result.pivotCount<6
           ? "확인된 피벗이 6개 미만이라 후보가 없습니다."
-          : "5파 규칙을 통과한 후보가 없습니다."));
+          : "현재까지 조정이 이어지는 최근 5파 후보가 없습니다."));
       } else {
         result.candidates.slice(0,12).forEach((candidate,index)=>
           appendElliottCandidate(panel,candidate,index,interval,label));
@@ -789,7 +817,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
   }
   sections.elliott=()=>{
     body.append(
-      element("p","최근 종가 30개와 예상 경로 최대 3개를 비교합니다. 같은 파동 가정에서 기준 비율에 가까운 순서이며 확률이나 매매 신호가 아닙니다. 가로축은 예상 진행 순서입니다.")
+      element("p","마지막 변곡점에서 5파가 끝난 뒤 5파 소요 기간 이내(최소 2봉, 최대 10봉)인 조정만 표시합니다. 예상 경로는 최대 3개입니다. 같은 파동 가정에서 기준 비율에 가까운 순서이며 확률이나 매매 신호가 아닙니다. 가로축은 예상 진행 순서입니다.")
     );
     showElliottCandidates();
   };
@@ -801,6 +829,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
         if (index >= 0) replay.end = index + 1;
       }
       series = next;
+      saved=currentMarks(saved,next.bars);
     },
     updateSeries(next, nextSymbol, nextFrame) {
       comparison = null;
@@ -808,7 +837,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       series = next;
       symbol = nextSymbol;
       frame = nextFrame;
-      saved = next ? readDrawings() : [];
+      saved = next ? currentMarks(readDrawings(),next.bars) : [];
       get("chart-type").hidden = !series;
       get("chart-tools").hidden = !series;
       if (dialog.open) dialog.close();

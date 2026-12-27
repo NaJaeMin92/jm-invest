@@ -49,9 +49,9 @@ export function elliottViewport(bars, candidate) {
   const first=bars.findIndex(bar=>bar[0]===candidate.start);
   const last=bars.findIndex(bar=>bar[0]===candidate.end);
   if (first<0 || last<first) throw new Error("시세가 변경되었습니다. 후보를 다시 선택하세요.");
-  const span=last-first+1;
+  const span=bars.length-first;
   const windowSize=Math.min(bars.length,Math.max(visibleBars,span+2*Math.ceil(span*.15)));
-  const start=Math.max(0,Math.min(bars.length-windowSize,first-Math.floor((windowSize-span)/2)));
+  const start=bars.length-windowSize;
   return {start,windowSize};
 }
 

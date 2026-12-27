@@ -125,3 +125,18 @@ test("selected Elliott wave fits the chart even outside the latest 55 bars",()=>
     assert.ok(view.start+view.windowSize>last && view.start+view.windowSize<=bars.length);
   }
 });
+
+test("current panel excludes old impulses and breached pullbacks in both directions",()=>{
+  for (const anchors of [[110,100,120,110,145,128,150,144],[210,220,200,210,175,192,170,176]]) {
+    const bars=candles(anchors);
+    const current=history=>findElliottWavesByFrame({day:history}).day.candidates;
+    assert.equal(current(bars)[0].age,8);
+    const stale=addTail(bars,Array(322).fill(anchors.at(-1)));
+    assert.ok(findElliottWaves(stale).candidates.length);
+    assert.deepEqual(current(stale),[]);
+    const breached=addTail(bars.slice(0,-3),[anchors[1]]);
+    assert.deepEqual(current(breached),[]);
+    const view=elliottViewport(bars,current(bars)[0]);
+    assert.equal(view.start+view.windowSize,bars.length);
+  }
+});
