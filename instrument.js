@@ -9,7 +9,7 @@ import {setupChartTools} from "./chart-tools.js?v=86";
 import {orderKinds, needsPrice, populateKinds} from "./orders.js?v=83";
 
 const get = id => document.getElementById(id);
-const savedQuotes = new Set("ANT SKHY SPCX MRVL BZMAIN CLMAIN AAL UAL DAL NVDA AMZN".split(" "));
+const savedQuotes = new Set("ANT SKHY SPCX MRVL BZMAIN CLMAIN AAL UAL DAL NVDA AMZN SOXX".split(" "));
 const cache = new Map();
 export function publicQuote(symbol) {
   if (!savedQuotes.has(symbol)) return Promise.resolve(null);
@@ -976,7 +976,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
       const saved = await publicQuote(symbol);
       if (id !== quoteRequest) return;
       if (saved && !quote) {
-        quote = saved;
+        quote = saved.asOf ? {...saved,cachedAt:saved.asOf*1000} : saved;
         renderQuote();
       }
       if (canLoadChart()) {

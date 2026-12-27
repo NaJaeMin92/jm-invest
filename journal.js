@@ -4,7 +4,7 @@ import {setupLab} from "./assets/lab.js?v=164";
 import {setupStrategy,readStrategy,strategyPrefix,libraryDetails} from "./assets/strategy-editor.js?v=114";
 import {setupWatchEditor} from "./watch-editor.js?v=146";
 import {setupOrders} from "./orders.js?v=83";
-import { setupInstrument, sparkline } from "./instrument.js?v=173";
+import { setupInstrument, sparkline } from "./instrument.js?v=174";
 import {loadWatchSentiment} from "./market-panels.js?v=104";
 import {usMarketSession} from "./watch-quotes.js?v=64";
 
@@ -970,8 +970,11 @@ async function loadChart(symbol, frame, before, signal, day) {
   if (before) endpoint.searchParams.set("before", before);
   if (day) endpoint.searchParams.set("date", day.replaceAll("-",""));
   const response = await fetch(endpoint, {headers: quoteReadHeaders(endpoint), cache: "no-store", signal});
-  const payload = await response.json();
-  if (!response.ok) throw new Error(payload.message || "Kiwoom chart unavailable.");
+  if (!response.headers.get("content-type")?.includes("application/json")) {
+    throw new Error("시세 서버에 연결할 수 없습니다. (HTTP "+response.status+")");
+  }
+  const payload = await response.json().catch(()=>null);
+  if (!payload || !response.ok) throw new Error(payload?.message || "시세 데이터를 불러오지 못했습니다.");
   return payload;
 }
 async function loadExecutions(symbol, from, to, signal, grouped = false, realized = false) {
