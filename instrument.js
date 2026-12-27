@@ -1,11 +1,11 @@
 import {savedTime} from "./assets/device-cache.js?v=162";
-import {trendStyles,historicalDiagonals} from "./assets/chart-trends.js?v=115";
-import {prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=156";
+import {trendStyles,historicalDiagonals,horizontalLevels} from "./assets/chart-trends.js?v=116";
+import {prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=157";
 import {setupStockTrades} from "./assets/stock-trades.js?v=162";
 import {setupExecutionFlags} from "./chart-executions.js?v=143";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
 
-import {setupChartTools} from "./chart-tools.js?v=90";
+import {setupChartTools} from "./chart-tools.js?v=91";
 import {orderKinds, needsPrice, populateKinds} from "./orders.js?v=83";
 
 const get = id => document.getElementById(id);
@@ -640,6 +640,8 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
 
   const diagonalButton=get("chart-diagonals"), overview=get("diagonal-overview");
   let historyChart,historyEnd,diagonals=[];
+  const mutedLines=new Set();
+  const enabledLines=()=>diagonals.filter(g=>!mutedLines.has(g.id));
   diagonalButton.onclick=()=>{
     const on=diagonalButton.getAttribute("aria-pressed")!=="true";
     diagonalButton.setAttribute("aria-pressed",String(on));
@@ -648,7 +650,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
   };
   function updateDiagonals(end) {
     if (overview.hidden) return [];
-    if (chart===historyChart && end===historyEnd) return diagonals;
+    if (chart===historyChart && end===historyEnd) return enabledLines();
     historyChart=chart;
     historyEnd=end;
     diagonals=historicalDiagonals(chart.bars,frame,end-1);
@@ -662,38 +664,35 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
         if (!diagonals.some(d=>d.index===line.index && d.last===line.last)) diagonals.push(line);
       }
     }
+    diagonals.push(...horizontalLevels(chart.bars,frame,end-1));
     overview.replaceChildren();
-    if (!diagonals.length) overview.textContent="세 지점 이상에서 닿은 장기 빗각이 없습니다.";
-    const date=i=>new Date(chart.bars[i][0]*1000).toISOString().slice(0,10);
+    const counts=new Map();
     for (const g of diagonals) {
-      const row=document.createElement("button");
-      row.type="button";
-      row.style.color=g.color;
-      row.textContent=`${g.label} · ${g.touches.length}회 · $${(g.price+g.slope*(end-1-g.index)).toFixed(2)}`;
-      row.title=`${date(g.index)} ~ ${date(g.last)} 접점 보기 · 가격은 마지막 봉 기준 연장값`;
-      row.onclick=()=>{
-        // Pan the main chart to a real touch without changing the candle zoom.
-        moveTo(g.last-Math.floor(windowSize*.65));
+      const n=(counts.get(g.label)??0)+1;
+      counts.set(g.label,n);
+      g.id=[current,frame,g.label,n].join(":");
+      const toggle=document.createElement("button");
+      toggle.type="button";
+      toggle.textContent=g.label+" "+n;
+      toggle.style.setProperty("--guide",g.color);
+      toggle.setAttribute("aria-pressed",String(!mutedLines.has(g.id)));
+      toggle.onclick=()=>{
+        if (mutedLines.has(g.id)) mutedLines.delete(g.id);
+        else mutedLines.add(g.id);
+        toggle.setAttribute("aria-pressed",String(!mutedLines.has(g.id)));
+        draw();
       };
-      overview.append(row);
+      overview.append(toggle);
     }
-    if (diagonals.length) {
-      const latest=document.createElement("button");
-      latest.type="button";
-      latest.textContent="최근 봉으로";
-      latest.onclick=()=>moveTo(Math.max(0,end-windowSize));
-      overview.append(latest);
-      const hint=document.createElement("small");
-      hint.textContent="연장값을 누르면 원래 차트에서 마지막 접점으로 이동합니다. 점선은 접점 이후 연장선입니다.";
-      overview.append(hint);
-    }
-    return diagonals;
+    if (!diagonals.length) overview.textContent="반복 접점이 부족합니다.";
+    return enabledLines();
   }
   function draw() {
     area.classList.toggle("moving-drawing",tools.drawingOptions());
     if (!chart || !chart.bars.length || !dialog.open || get("chart-panel").hidden) return;
     const options = {...tools.chartOptions(), windowSize, trends};
     options.diagonals=updateDiagonals(options.end ?? chart.bars.length);
+    if (!overview.hidden) options.trends={...trends,support:false};
     canvas.hidden = false;
     canvas.classList.toggle("with-rsi", options.lower === "RSI");
     clearInspector();

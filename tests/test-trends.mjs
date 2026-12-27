@@ -56,3 +56,14 @@ test("long diagonals ignore the forming candle and future bars",()=>{
   assert.deepEqual(historicalDiagonals(source,"day"),lines);
   assert.deepEqual(historicalDiagonals(source,"day",250),historicalDiagonals(source.slice(0,251),"day"));
 });
+
+import {horizontalLevels} from "../assets/chart-trends.js";
+test("optional horizontal guides require repeated spaced touches and skip the live candle",()=>{
+  const flat=bars.map(([i])=>{const m=30+2*Math.cos(i*Math.PI/6);return [i,m,m+1,m-1,m,100];});
+  const levels=horizontalLevels(flat,"day");
+  assert.deepEqual(levels.map(l=>l.label),["지지선","저항선"]);
+  assert.ok(levels.every(l=>l.slope===0 && l.touches.length>=3));
+  flat[251]=[251,500,550,400,500,1];
+  assert.deepEqual(horizontalLevels(flat,"day"),levels);
+  assert.deepEqual(horizontalLevels(flat.slice(0,15),"day"),[]);
+});

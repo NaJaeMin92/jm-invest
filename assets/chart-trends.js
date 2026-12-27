@@ -149,3 +149,38 @@ export function historicalDiagonals(source,frame,end=source.length-1) {
   }
   return result;
 }
+
+// Repeated swing prices form horizontal levels. A level can change role after a breakout.
+export function horizontalLevels(source,frame,end=source.length-1) {
+  const [lookback,radius,minSpan]=({day:[504,3,20],week:[156,2,10],month:[96,2,6]})[frame]??[240,3,18];
+  const offset=Math.max(0,end-lookback), bars=source.slice(offset,end);
+  if (bars.length<minSpan) return [];
+  const ranges=bars.slice(-40).map(b=>b[2]-b[3]).sort((a,b)=>a-b);
+  const close=bars.at(-1)[4];
+  const tolerance=Math.max(close*.002,Math.min(close*.012,ranges[Math.floor(ranges.length/2)]*.25));
+  const turns=[...pivots(bars,2,radius),...pivots(bars,3,radius)].sort((a,b)=>a.index-b.index);
+  const groups=[];
+  for (const t of turns) {
+    const hits=[];
+    for (const p of turns) {
+      if (Math.abs(p.price-t.price)<=tolerance && (!hits.length || p.index-hits.at(-1).index>=radius*2)) hits.push(p);
+    }
+    const last=hits.at(-1);
+    if (hits.length<3 || last.index-hits[0].index<minSpan) continue;
+    const prices=hits.map(p=>p.price).sort((a,b)=>a-b);
+    const price=prices[Math.floor(prices.length/2)];
+    const support=price<=close;
+    groups.push({index:offset+hits[0].index,last:offset+last.index,price,slope:0,
+      touches:hits.map(p=>offset+p.index),label:support?"지지선":"저항선",color:support?"#79cdff":"#ffbd75",
+      score:hits.length+last.index/bars.length});
+  }
+  const levels=[];
+  // Keep the most established and the most recently tested distinct level per side.
+  const strongest=["지지선","저항선"].map(label=>groups.filter(g=>g.label===label)
+    .sort((a,b)=>b.score-a.score)[0]).filter(Boolean);
+  for (const g of [...strongest,...groups.sort((a,b)=>b.last-a.last || b.score-a.score)]) {
+    if (levels.filter(l=>l.label===g.label).length>=2 || levels.some(l=>Math.abs(l.price-g.price)<=2*tolerance)) continue;
+    levels.push(g);
+  }
+  return levels;
+}

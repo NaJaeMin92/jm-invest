@@ -1591,6 +1591,47 @@ a.position-identity { color:inherit; text-decoration:none; }
 #chart-test-actions #chart-elliott-detail[aria-pressed="true"] { background:#103d39; color:#69f4d5; border-color:#4ee6c4; }
 #chart-test-actions #chart-diagonals[aria-pressed=true] { color:#a0f5e7; background:#173c42; border-color:#45bfaf; }
 #diagonal-overview { margin:4px 8px 8px; padding:8px 10px; background:#10172a; border:1px solid #304159; border-radius:10px; font:12px/1.6 system-ui; }
-#diagonal-overview:not([hidden]) {display:flex; flex-wrap:wrap; gap:5px;}
+#diagonal-overview:not([hidden]) {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;}
 #diagonal-overview button {padding:4px 7px; font-size:12px; border:1px solid #394c64; background:#19283b; border-radius:7px;}
-#diagonal-overview small {flex-basis:100%;color:#afbed0;}
+#diagonal-overview button {min-height:40px;padding:4px 1px;color:#9ba9bc;font-size:clamp(10px,2.9vw,12px)}
+#diagonal-overview button[aria-pressed=true] {color:var(--guide);border-color:var(--guide);background:color-mix(in srgb,var(--guide) 12%,#10172a)}
+#diagonal-overview button[aria-pressed=false] {text-decoration:line-through}
+@media(max-width:410px){#chart-test-actions button{flex:1;padding-inline:3px;font-size:11px}}
+
+/* Elliott comparison sheet */
+#chart-tool-dialog[data-section="elliott"] {
+  width:min(620px,calc(100vw - 12px)); max-width:none; box-sizing:border-box;
+  max-height:calc(100dvh - var(--nav-space) - 22px - env(safe-area-inset-top));
+  padding:0 12px 14px; background:#111c2d; overflow:auto;
+}
+#chart-tool-dialog[data-section="elliott"] .chart-tool-head {top:0;margin:0;padding:6px 0;background:#111c2d}
+#chart-tool-dialog[data-section="elliott"] h3 {font-size:18px}
+#chart-tool-dialog[data-section="elliott"] #chart-tool-body,.elliott-timeframes,.elliott-timeframe,.elliott-scenario {grid-template-columns:minmax(0,1fr);min-width:0}
+.wave-choices {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%;min-width:0}
+#chart-tool-body .wave-choice {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:100%;min-width:0;padding:8px 4px;border-radius:12px;background:#19273c;text-align:center;line-height:1.2;font-variant-numeric:tabular-nums}
+#chart-tool-body .wave-choice[aria-pressed=true] {background:#203b56;border-color:#75caff;box-shadow:inset 0 0 0 1px #75caff}
+.wave-choice span {width:100%;color:#c1d1e7;font-size:12px}
+.wave-choice strong {font-size:clamp(14px,4vw,17px)}
+.wave-choice svg {display:block;width:100%;height:clamp(36px,10vw,55px)}
+.wave-choice small {font-size:11px;color:#afbed3}
+.wave-choice b {font-size:clamp(12px,3.5vw,16px);color:#fff;overflow-wrap:anywhere}
+.elliott-timeframe[hidden] {display:none!important}
+.elliott-timeframe {padding:0;background:none;border:none;gap:6px}
+.wave-heading {display:flex;align-items:center;justify-content:space-between;font-size:14px}
+.wave-heading span,.elliott-timeframes summary {font-size:12px;color:#abbfd9}
+.elliott-scenario {padding:10px;background:#142438;border-color:#304760;gap:6px}
+.elliott-scenario strong {font-size:13px}
+.elliott-scenario svg {display:block;max-height:188px}
+.elliott-scenario small,.elliott-scenario span {display:block;line-height:1.5;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#chart-tool-body .elliott-scenario>button {min-height:44px;text-align:center;background:#a3e9cf;color:#102e2b;font-weight:700;border:0;margin-top:3px}
+.elliott-timeframes summary {cursor:pointer;padding:8px 0}
+#chart-tool-body .elliott-timeframe p {font-size:12px;line-height:1.45;color:#adbed5}
+@media(max-width:365px) {
+  #chart-tool-dialog[data-section="elliott"] {padding-inline:8px}
+  .wave-choices {gap:4px}
+  #chart-tool-body .wave-choice {padding:6px 2px}
+  .elliott-scenario {padding:7px}
+}
+.wave-targets {display:grid;column-gap:3px;row-gap:4px;align-items:center;text-align:right}
+.wave-targets small {font-size:clamp(10px,3vw,13px);letter-spacing:-.02em}
+.wave-choice:focus-visible {outline:2px solid #c0e9ff;outline-offset:-3px}

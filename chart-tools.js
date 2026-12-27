@@ -712,6 +712,10 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     stopTimer();
     render(next);
     dialog.showModal();
+    if (next==="elliott") {
+      body.querySelector(".wave-choice[aria-pressed=true]")?.focus({preventScroll:true});
+      dialog.scrollTop=0;
+    }
   }
   get("chart-type").onclick = () => open("types");
   get("chart-tools").onclick = () => open("root");
@@ -856,18 +860,30 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       ${routes.map(r=>`<polyline fill="none" stroke="${r.color}" stroke-width="2" stroke-dasharray="5 3" points="${r.points.map(p=>[x(p.time),y(p.price)]).join(" ")}"/>`).join("")}
       ${scenario.points.slice(1).map((p,i)=>`<circle cx="${x(p.time)}" cy="${y(p.price)}" r="3" fill="${scenario.color}"/><text x="${Math.min(342,x(p.time))}" y="${Math.max(10,Math.min(123,y(p.price)+(p.price>scenario.points[i].price?-6:13)))}" text-anchor="middle" font-size="10" fill="${scenario.color}" stroke="#102638" stroke-width="3" paint-order="stroke">${p.wave===5?"5끝":p.wave+"→"+(p.wave+1)}</text>`).join("")}
       <text x="190" y="131" text-anchor="middle" fill="#bdd0e4" font-size="10">현재</text></svg>`;
-    card.append(title,basis,preview,element("small",anchors.map((p,i)=>(i?i+"파":"시작")+" $"+p.price.toFixed(2)).join(" → ")),element("small","보라색 · 볼린저밴드(20, ±2σ) · 실제 종가 기준, 예상 경로 계산에는 미사용"));
+    const extra=element("details","");
+    extra.append(element("summary","파동별 가격과 분석 기준"),basis,
+      element("small",anchors.map((p,i)=>(i?i+"파":"시작")+" $"+p.price.toFixed(2)).join(" → ")),
+      element("small","보라색 밴드 · 실제 종가 20봉 기준 ±2σ. 예상 경로 계산에는 사용하지 않습니다."));
+    card.append(title,preview);
     for (const p of scenario.points.slice(1)) {
       const label=element("small",`${scenario.name} · $${p.price.toFixed(2)} · ${p.transition} 예상`);
       label.style.color=scenario.color;
-      card.append(label);
+      extra.append(label);
     }
-    routes.forEach((r,i)=>{
-      const row=element("small",`${i+1} · ${r.name}  ${r.points.slice(1).map(p=>p.wave+"파 $"+p.price.toFixed(2)).join(" → ")}`);
-      row.style.color=r.color;
-      card.append(row);
-    });
-    const draw=button(`${label} 차트에 ${routes.length}개 경로 함께 그리기`,async()=>{
+    const targets=element("div","");
+    targets.className="wave-targets";
+    targets.style.gridTemplateColumns="auto repeat("+(scenario.points.length-1)+",minmax(0,1fr))";
+    targets.append(element("small","예상가"));
+    for (const p of scenario.points.slice(1)) targets.append(element("small",p.wave+"파 끝"));
+    for (const route of routes) {
+      for (const text of [route.name,...route.points.slice(1).map(p=>"$"+p.price.toFixed(2))]) {
+        const cell=element("small",text);
+        cell.style.color=route.color;
+        targets.append(cell);
+      }
+    }
+    card.append(targets);
+    const draw=button(`${label} 차트에 예상 경로 ${routes.length}개 그리기`,async()=>{
       draw.disabled=true;
       try {
         await selectElliottFrame(interval,{start:scenario.anchors[0].time,end:scenario.points[0].time});
@@ -882,7 +898,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
         card.append(status);
       }
     });
-    card.append(draw);
+    card.append(draw,extra);
     panel.append(card);
   }
   function showElliottCandidates() {
@@ -898,58 +914,88 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     const analyzed=findElliottWavesByFrame(frames);
     const scenarios=findElliottScenariosByFrame(frames);
     const order=[...elliottFrames].reverse();
-    const summary=order.map(([key,label])=>{
-      const r=scenarios[key].scenarios[0];
-      if (!r) return label+" 미확정";
-      const up=(r.direction==="up")===(r.activeWave%2===1);
-      return label+" "+r.activeWave+"파 "+(up?"↑":"↓");
-    });
-    results.append(element("strong",summary.join("  →  ")),element("small","화살표는 현재 파동의 진행 방향입니다. 상위 파동 안에서 시작한 후보를 우선하고, 방향도 같으면 가점을 줍니다."));
+    const choices=element("div","");
+    choices.className="wave-choices";
+    choices.setAttribute("role","group");
+    choices.setAttribute("aria-label","주기별 현재 파동과 첫 예상 전환 가격");
+    const items=[];
+    function select(key) {
+      for (const item of items) {
+        item.panel.hidden=item.key!==key;
+        item.control.setAttribute("aria-pressed",String(item.key===key));
+      }
+      dialog.scrollTop=0;
+    }
+    results.append(choices);
     for (const [interval,label] of order) {
       const result=analyzed[interval];
       const currentScenario=scenarios[interval];
       const panel=element("section","");
       panel.className="elliott-timeframe";
-      panel.append(
-        element("h4",`${label} · 조정 중인 5파 후보 ${result.candidates.length}개 · 진행 시나리오 ${currentScenario.scenarios.length}개`),
-        element("p",frames[interval]?.length ? `마지막 봉 ${waveTime(frames[interval].at(-1)[0])} ET` : "시세 없음")
-      );
+      panel.id="wave-panel-"+interval;
+      const route=currentScenario.scenarios[0];
+      const control=button("",()=>select(interval));
+      control.className="wave-choice";
+      control.setAttribute("aria-controls",panel.id);
+      control.append(element("span",label));
+      if (route) {
+        const up=(route.direction==="up")===(route.activeWave%2===1);
+        const phase=element("strong",route.activeWave+"파 "+(up?"↑":"↓"));
+        phase.style.color=up?"#69e6c0":"#ffa2a9";
+        const trace=element("span","");
+        const prices=[...route.anchors,...route.points].map(p=>p.price);
+        const lo=Math.min(...prices),range=Math.max(...prices)-lo||1;
+        const coords=prices.map((v,i)=>[4+92*i/(prices.length-1),36-31*(v-lo)/range]);
+        const split=route.anchors.length;
+        trace.innerHTML=`<svg viewBox="0 0 100 41" aria-hidden="true">
+          <path d="M${coords[split][0]} 1v39" stroke="#64738b" stroke-dasharray="2 3"/>
+          <polyline points="${coords.slice(0,split+1).join(" ")}" fill="none" stroke="#d3bbff" stroke-width="2"/>
+          <polyline points="${coords.slice(split).join(" ")}" fill="none" stroke="${route.color}" stroke-width="2" stroke-dasharray="4 2"/>
+          <circle cx="${coords[split][0]}" cy="${coords[split][1]}" r="3" fill="white"/></svg>`;
+        control.append(phase,trace,element("small",route.activeWave+"파 끝 예상"),element("b","$"+route.points[1].price.toFixed(2)));
+      } else {
+        control.append(element("strong","미확정"),element("small",result.insufficientBars?"시세 부족":result.candidates.length?"5파 조정 후보":"진행 후보 없음"));
+      }
+      choices.append(control);
+      items.push({key:interval,control,panel,available:Boolean(route||result.candidates.length)});
+      panel.setAttribute("aria-label",label+" 상세");
+      const heading=element("div","");
+      heading.className="wave-heading";
+      heading.append(element("strong",label+" 상세"),element("span",frames[interval]?.length ? new Date(frames[interval].at(-1)[0]*1000).toISOString().slice(0,10)+" 기준" : "시세 없음"));
+      panel.append(heading);
+      const notes=element("div","");
       if (currentScenario.links?.length) {
         const reasons=currentScenario.links.map(l=>{
           const name=l.interval==="month"?"월봉":"주봉";
           return name+" "+l.wave+"파 "+(!l.inside?"시작 전부터 형성":l.aligned?"내부 · 같은 방향":"내부 · 반대 방향");
         });
-        panel.append(element("p",`상위 파동 적합도 ${currentScenario.fit}/${2*reasons.length} · ${reasons.join(" / ")}`));
+        notes.append(element("p",`상위 파동 적합도 ${currentScenario.fit}/${2*reasons.length} · ${reasons.join(" / ")}`));
       } else if (interval!=="month" && currentScenario.scenarios.length) {
-        panel.append(element("p","상위 파동 미확정 · 독립 분석"));
+        notes.append(element("p","상위 파동 미확정 · 독립 분석"));
       }
       if (!currentScenario.scenarios.length) {
         panel.append(element("p","현재 데이터 시점에서 미완성 파동 조건을 확인하지 못했습니다."));
       }
       if (currentScenario.scenarios.length) appendElliottScenario(panel,currentScenario.scenarios,interval,label,frames[interval]);
-      if (result.insufficientBars) {
-        panel.append(element("p","데이터가 부족합니다. 최소 20개 캔들이 필요합니다."));
-      } else if (!result.candidates.length) {
-        panel.append(element("p",result.pivotCount<6
-          ? "확인된 피벗이 6개 미만이라 후보가 없습니다."
-          : "현재까지 조정이 이어지는 최근 5파 후보가 없습니다."));
-      } else {
-        result.candidates.slice(0,12).forEach((candidate,index)=>
-          appendElliottCandidate(panel,candidate,index,interval,label));
-        if (result.candidates.length>12) {
-          panel.append(element("p",`최신 후보 12개 표시 · 전체 ${result.candidates.length}개`));
-        }
+      if (result.insufficientBars) panel.append(element("p","분석에 최소 20개 봉이 필요합니다."));
+      for (const [index,candidate] of result.candidates.entries()) {
+        appendElliottCandidate(panel,candidate,index,interval,label);
       }
+      if (notes.childElementCount) panel.append(notes);
       results.append(panel);
     }
+    const available=items.filter(item=>item.available);
+    select(available.find(item=>item.key===frame)?.key ?? available.at(-1)?.key ?? "day");
+    const help=element("details","");
+    help.className="wave-help";
+    help.append(element("summary","차트 읽는 법과 후보 선정 기준"),
+      element("p","화살표는 현재 파동 방향, 흰 점은 현재가, 점선은 예상 경로입니다. 각 미니 차트는 독립적인 가격축을 사용합니다."),
+      element("p","월봉 → 주봉 → 일봉 순으로 분석합니다. 상위 파동이 시작된 뒤 형성된 후보에 1점, 방향까지 같으면 1점을 더합니다."),
+      element("p","완성된 5파는 마지막 변곡점 이후 5파 소요 기간 이내(최소 2봉, 최대 10봉)의 조정만 표시합니다. 예상 경로는 비율에 따른 가정이며 매매 신호가 아닙니다."));
+    results.append(help);
     body.append(results);
   }
-  sections.elliott=()=>{
-    body.append(
-      element("p","마지막 변곡점에서 5파가 끝난 뒤 5파 소요 기간 이내(최소 2봉, 최대 10봉)인 조정만 표시합니다. 예상 경로는 최대 3개입니다. 같은 파동 가정에서 기준 비율에 가까운 순서이며 확률이나 매매 신호가 아닙니다. 가로축은 예상 진행 순서입니다.")
-    );
-    showElliottCandidates();
-  };
+  sections.elliott=showElliottCandidates;
   return {
     extendSeries(next) {
       if (replay) {
