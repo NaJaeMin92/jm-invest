@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  waveHierarchy, compareWaveViews,
+  waveAction, candidateDetails,
   findElliottScenarios,
   findElliottScenariosByFrame,
   findElliottWaves,
@@ -170,69 +170,42 @@ test("drawing a wave keeps zoom and only widens to include its first candle",()=
   assert.deepEqual(elliottViewport(bars,candidate,12),{start:82,windowSize:18});
 });
 
-test("parent corrective direction ranks competing child counts and missing parents stay independent",()=>{
+import {allWaveMarks, waveOptions} from "../chart-tools.js";
+
+test("each timeframe is evaluated independently and in daily-first order",()=>{
   const day=candles([110,100,120,110,115]);
-  const parent=addTail(candles([110,100,120,110,150]),[149,148,147,146,145])
-    .map(([t,...rest])=>[t-40,...rest]);
-  const independent=findElliottScenariosByFrame({day}).day;
-  assert.equal(independent.scenarios[0].activeWave,3);
-  const nested=findElliottScenariosByFrame({month:parent,day}).day;
-  assert.equal(nested.links[0].motion,"down");
-  assert.equal(nested.links[0].inside,true);
-  assert.equal(nested.links[0].interval,"month");
-  assert.equal(nested.fit,2);
-  assert.equal(nested.scenarios[0].activeWave,2);
-  assert.equal(nested.scenarios[0].direction,"down");
+  const month=candles([150,120,135,100]);
+  const counts=findElliottScenariosByFrame({day,month});
+  assert.deepEqual(Object.keys(counts),["day","week","month"]);
+  assert.deepEqual(counts.day,findElliottScenariosByFrame({day}).day);
 });
 
-test("hierarchy distinguishes current direction, wave position and missing links",()=>{
-  const count=(activeWave,direction,interval,inside=true)=>({
-    scenarios:[{activeWave,direction}],links:interval?[{interval,inside}]:[]
-  });
-  const month=count(4,"up"),week=count(2,"down","month"),day=count(3,"up","week");
-  const result=waveHierarchy({month,week,day});
-  assert.equal(result.direction,"주·일만 같은 방향");
-  assert.equal(result.structure,"상위 기간 내 형성");
-  assert.deepEqual(result.rows.map(r=>r.stage),["후반","초반","중반"]);
-  assert.equal(waveHierarchy({week,day}).direction,"주·일 같은 방향");
-  assert.equal(waveHierarchy({month,day}).structure,"연결 미확정");
-  assert.equal(waveHierarchy({month,week,day:count(3,"up","week",false)}).structure,"시작 구간 불일치");
-  assert.equal(waveHierarchy({month:count(3,"up"),week,day:count(1,"up","week")}).direction,"세 주기 모두 상승");
+test("each forecast uses the next target and latest change for its own action",()=>{
+  const action=(target,prev)=>waveAction({points:[{price:100},{price:target}]},[[0,0,0,0,prev],[1,0,0,0,100]]);
+  assert.equal(action(110,95),"매수");
+  assert.equal(action(110,105),"매수대기");
+  assert.equal(action(90,105),"매도");
+  assert.equal(action(90,95),"매도대기");
+  assert.equal(action(90,100),"매도대기");
+  assert.equal(action(100,95),"판단 보류");
 });
 
-test("view agreement separates the trend from a corrective move and requires nested dates",()=>{
-  const count=(activeWave,direction,inside=true)=>({
-    scenarios:[{activeWave,direction}],links:[{interval:"month",inside},{interval:"week",inside}]
-  });
-  const counts={month:count(4,"up"),week:count(2,"down"),day:count(3,"up")};
-  assert.equal(compareWaveViews(counts,"day","week").label,"방향만 일치");
-  assert.equal(compareWaveViews(counts,"month","day").label,"추세만 일치");
-  assert.equal(compareWaveViews(counts,"month","week").kind,"opposite");
-  counts.week=count(5,"up");
-  assert.equal(compareWaveViews(counts,"week","day").kind,"match");
-  assert.equal(compareWaveViews(counts,"day","week").wave,false);
-  counts.day=count(3,"up",false);
-  assert.notEqual(compareWaveViews(counts,"week","day").kind,"match");
-  assert.equal(compareWaveViews({},"day","month").kind,"unknown");
+test("details follow each parent color once even with duplicate forecast variants",()=>{
+  const bars=candles([100,120,110,145,128,150]);
+  const anchors=[bars[0],bars.at(-1)].map(b=>({time:b[0],price:b[4]}));
+  const marks=["red","blue","red"].map(color=>({elliott:true,type:"polyline",forecast:{anchors,color}}));
+  const details=candidateDetails(bars,marks);
+  assert.deepEqual(details.filter(d=>d.type==="polyline").map(d=>d.color),["red","blue"]);
+  assert.equal(details.filter(d=>d.type==="note" && d.color==="red").length,5);
 });
 
-import {allWaveMarks, waveOptions, selectedViews, compareCandidate} from "../chart-tools.js";
-
-test("alternative counts are distinct from price variations and can be compared independently",()=>{
+test("alternative counts are distinct from price variations",()=>{
   const day=candles([110,100,120,110,115]);
   const frames={day,week:day,month:day};
   const pools=waveOptions(frames);
   assert.ok(pools.day.length>=2);
   const keys=pools.day.map(c=>c.scenarios[0].direction+c.scenarios[0].activeWave);
   assert.equal(new Set(keys).size,keys.length);
-  const selected={month:0,week:0,day:1};
-  const views=selectedViews(frames,pools,selected);
-  assert.equal(views.day.scenarios,pools.day[1].scenarios);
-  assert.equal(views.week.scenarios,pools.week[0].scenarios);
-  const comparison=compareCandidate(frames,pools,selected,"day",0);
-  assert.equal(comparison.matches.length,2);
-  assert.deepEqual(selected,{month:0,week:0,day:1});
-  assert.equal(compareCandidate({day},waveOptions({day}),{},"day",0).level,"비교 제한");
 });
 
 test("a recent completed impulse can provide a separate ABC interpretation",()=>{
@@ -254,4 +227,15 @@ test("all counts retain independent histories and share the longest future axis"
   assert.ok(marks.every(m=>m.forecast.endTime===Math.max(...routes.map(r=>r.points.at(-1).time))));
   assert.equal(marks.filter(m=>m.showTransitions).length,1);
   assert.deepEqual(allWaveMarks([]),[]);
+});
+
+test("short parent legs use real lower interval pivots only when the interval is covered",()=>{
+  const fine=candles([100,120,110,145]);
+  const bars=[fine[0],fine.at(-1)];
+  const anchors=bars.map(b=>({time:b[0],price:b[4]}));
+  const marks=[{type:"polyline",elliott:true,color:"blue",points:anchors}];
+  assert.deepEqual(candidateDetails(bars,marks,fine.slice(1)),[]);
+  const [line]=candidateDetails(bars,marks,fine);
+  assert.equal(line.color,"blue");
+  assert.equal(line.points.length,4);
 });

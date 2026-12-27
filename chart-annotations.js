@@ -22,9 +22,10 @@ export function renderAnnotations(ctx, drawings, view, selected) {
     ctx.lineCap = "round";
     ctx.lineWidth = drawing === selected ? 2.5 : 1.3;
     ctx.setLineDash(strokes[drawing.style] || []);
+    ctx.lineDashOffset=drawing.dashOffset??0;
     const targetsForDrawing = [];
     if (!drawing.detail) targets.push([drawing, targetsForDrawing]);
-    const points = drawing.points.map(p => [view.xAt(p.time), view.y(p.price)]);
+    const points = drawing.points.map(p => [view.xAt(p.time,drawing.detail), view.y(p.price)]);
     const [[x, y], second, third] = points;
     function line(path) {
       for (let i=1; i<path.length; i+=1) targetsForDrawing.push([path[i-1],path[i]]);

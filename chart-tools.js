@@ -1,3 +1,4 @@
+import {tradeEvidence} from "./trade-evidence.js?v=1";
 import {defaultRsiLevels, indicatorNames, signalsAt, study} from "./technical-indicators.js?v=76";
 
 const get = id => document.getElementById(id);
@@ -81,10 +82,9 @@ function extractElliottPivots(bars,detail=false,radius=2) {
   return {candles,pivots,minimumSwing,insufficientBars:false};
 }
 
-// Use smaller confirmed swings on the same timeframe. Never invent intermediate prices.
-export function elliottDetails(bars,anchors=[]) {
+// Prefer confirmed turns on this interval. Short legs may need a finer series.
+export function elliottDetails(bars,anchors=[],color="#4ee6c4",finer=[]) {
   const {pivots}=extractElliottPivots(bars,true);
-  const color="#4ee6c4";
   const marks=[];
   function add(points) {
     if (points.length<3) return;
@@ -102,12 +102,36 @@ export function elliottDetails(bars,anchors=[]) {
   if (anchors.length<2) add(pivots);
   for (let i=1;i<anchors.length;i++) {
     const from=anchors[i-1],to=anchors[i],up=to.price>from.price;
-    const inner=pivots.filter(p=>p.time>from.time && p.time<to.time);
-    if (inner[0]?.kind===(up?"low":"high")) inner.shift();
-    if (inner.at(-1)?.kind===(up?"high":"low")) inner.pop();
+    function turns(source) {
+      const inner=source.filter(p=>p.time>from.time && p.time<to.time);
+      if (inner[0]?.kind===(up?"low":"high")) inner.shift();
+      if (inner.at(-1)?.kind===(up?"high":"low")) inner.pop();
+      return inner;
+    }
+    let inner=turns(pivots);
+    if (!inner.length && finer.length && finer[0][0]<=from.time && finer.at(-1)[0]>=to.time) {
+      inner=turns(extractElliottPivots(finer.filter(b=>b[0]>=from.time && b[0]<=to.time),true).pivots);
+    }
     add([from,...inner,to]);
   }
   return marks;
+}
+
+export function candidateDetails(bars,marks,finer=[]) {
+  const seen=new Set(),details=[];
+  for (const mark of marks) {
+    if (!mark.elliott || mark.type!=="polyline") continue;
+    const anchors=mark.forecast?.anchors??mark.points;
+    // Stored price variants have separate copies of the same pivots.
+    const color=mark.forecast ? mark.forecast.color??"#d3a1ff" : mark.color;
+    const id=JSON.stringify([color,anchors]);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const parts=elliottDetails(bars,anchors,color,finer);
+    for (const part of parts) part.dashOffset=(seen.size-1)*4;
+    details.push(...parts);
+  }
+  return seen.size?details:elliottDetails(bars);
 }
 
 function directionOf(points) {
@@ -198,7 +222,7 @@ export function findElliottWavesByFrame(frames) {
   }));
 }
 
-export function findElliottScenarios(bars,parents=[],radius=2) {
+export function findElliottScenarios(bars,radius=2) {
   const {candles,pivots,minimumSwing,insufficientBars}=extractElliottPivots(bars,false,radius);
   if (insufficientBars || pivots.length<2) return {scenarios:[],pivotCount:pivots.length,insufficientBars};
   const current=candles.at(-1);
@@ -333,83 +357,29 @@ export function findElliottScenarios(bars,parents=[],radius=2) {
       }
     }
   }
-  const ranked=counts.filter(c=>c.scenarios.length).map(c=>linkCount(c,parents))
-    .sort((a,b)=>b.fit-a.fit);
+  const ranked=counts.filter(c=>c.scenarios.length);
   return ranked.length ? {...ranked[0],alternatives:ranked} :
     {scenarios:[],pivotCount:pivots.length,insufficientBars:false};
-}
-
-function linkCount(count,parents) {
-  const route=count.scenarios[0];
-  const links=parents.map(parent=>({...parent,inside:route.anchors[0].time>=parent.start,
-    aligned:route.direction===parent.motion}));
-  const fit=links.reduce((n,l)=>n+(l.inside?(l.aligned?2:1):0),0);
-  return {...count,links,fit};
 }
 
 function legUp(route) {
   return (route.direction==="up")===(route.activeWave==="A" || route.activeWave%2===1);
 }
 
-// Compare active legs separately from the impulse-direction score used to rank counts.
-export function waveHierarchy(counts) {
-  const rows=["month","week","day"].map((key,i)=>{
-    const r=counts[key]?.scenarios?.[0];
-    if (!r) return null;
-    const n=r.activeWave;
-    return {wave:n,up:legUp(r),stage:n==="A"?"초반":n<=2?"초반":n===3?"중반":"후반",
-      kind:n%2?"추진":"조정",link:counts[key].links?.find(l=>l.interval===(i===1?"month":"week"))};
-  });
-  const [m,w,d]=rows;
-  let direction="방향 비교 보류";
-  if (m && w && d) {
-    direction=m.up===w.up && w.up===d.up ? "세 주기 모두 "+(m.up?"상승":"하락")
-      : (w.up===d.up?"주·일":m.up===w.up?"월·주":"월·일")+"만 같은 방향";
-  } else if (rows.filter(Boolean).length===2) {
-    const [a,b]=rows.map((r,i)=>r&&i).filter(i=>i!==null);
-    direction=["월","주","일"][a]+"·"+["월","주","일"][b]+(rows[a].up===rows[b].up?" 같은 방향":" 반대 방향");
-  }
-  const links=[w?.link,d?.link];
-  const structure=links.some(l=>l&&!l.inside)?"시작 구간 불일치":
-    links.every(l=>l?.inside)?"상위 기간 내 형성":"연결 미확정";
-  return {rows,direction,structure};
-}
-
-// Compare the selected counts, not the size variants of a single projection.
-export function compareWaveViews(counts,a,b) {
-  const keys=["month","week","day"];
-  const [parent,child]=keys.indexOf(a)<keys.indexOf(b)?[a,b]:[b,a];
-  const upper=counts[parent]?.scenarios?.[0],lower=counts[child]?.scenarios?.[0];
-  if (!upper || !lower) return {kind:"unknown",label:"비교 불가"};
-  const inside=counts[child].links?.find(link=>link.interval===parent)?.inside;
-  const trend=upper.direction===lower.direction;
-  const motion=legUp(upper)===legUp(lower);
-  const wave=upper.activeWave===lower.activeWave;
-  const kind=trend && motion && inside ? "match" : trend || motion ? "partial" : "opposite";
-  const label=kind==="match"?"관점 일치":trend && motion?"기간 미확인":
-    motion?"방향만 일치":trend?"추세만 일치":"방향 상반";
-  return {kind,label,trend,motion,wave,inside};
-}
-
-function legContext(route,interval,frames) {
-  const pivot=route.anchors.at(-1);
-  const up=legUp(route);
-  const next=frames[interval].find(b=>b[0]>pivot.time)?.[0] ?? Infinity;
-  // Aggregated bars are stamped at their open. Use the actual extremum day when available.
-  const day=frames.day?.findLast(b=>b[0]>=pivot.time && b[0]<next && b[up?3:2]===pivot.price);
-  return {interval,start:day?.[0]??pivot.time,motion:up?"up":"down",wave:route.activeWave};
+export function waveAction(route,bars) {
+  const current=route?.points?.[0]?.price;
+  const target=route?.points?.[1]?.price;
+  const previous=bars?.at(-2)?.[4];
+  if (![current,target,previous].every(Number.isFinite) || current===target) return "판단 보류";
+  if (target>current) return current>previous?"매수":"매수대기";
+  return current<previous?"매도":"매도대기";
 }
 
 export function findElliottScenariosByFrame(frames) {
-  const result={},parents=[];
-  for (const interval of ["month","week","day"]) {
-    const bars=frames?.[interval];
-    const count=findElliottScenarios(bars,parents);
-    result[interval]={barCount:bars?.length??0,...count};
-    const route=count.scenarios[0];
-    if (route) parents.push(legContext(route,interval,frames));
-  }
-  return result;
+  return Object.fromEntries(elliottFrames.map(([key])=>{
+    const bars=frames?.[key];
+    return [key,{barCount:bars?.length??0,...findElliottScenarios(bars)}];
+  }));
 }
 
 // A correction requires a recent complete impulse, not just an opposite-direction tick.
@@ -437,14 +407,14 @@ function correctionCount(bars,completed) {
   return {scenarios};
 }
 
-const viewKeys=["month","week","day"];
+const viewKeys=elliottFrames.map(([key])=>key);
 export function waveOptions(frames) {
   const pools={};
   for (const key of viewKeys) {
     const bars=frames[key];
     const choices=new Map();
     for (const radius of [2,3,5,1]) {
-      const found=findElliottScenarios(bars,[],radius);
+      const found=findElliottScenarios(bars,radius);
       for (const count of found.alternatives??[]) {
         const route=count.scenarios[0];
         const id=route.direction+route.activeWave;
@@ -487,25 +457,6 @@ function frameWaveMarks(frames) {
   return Object.fromEntries(viewKeys.map(key=>[key,allWaveMarks(pools[key],completed[key].candidates[0])]));
 }
 
-export function selectedViews(frames,pools,selection) {
-  const result={},parents=[];
-  for (const key of viewKeys) {
-    const count=pools[key][selection[key]??0];
-    result[key]=count?linkCount(count,parents):{scenarios:[]};
-    if (count) parents.push(legContext(count.scenarios[0],key,frames));
-  }
-  return result;
-}
-
-export function compareCandidate(frames,pools,selection,key,index) {
-  const views=selectedViews(frames,pools,{...selection,[key]:index});
-  const matches=viewKeys.filter(k=>k!==key).map(k=>({key:k,...compareWaveViews(views,key,k)}));
-  const available=matches.filter(m=>m.kind!=="unknown");
-  const score=available.reduce((sum,m)=>sum+(m.kind==="match"?2:m.kind==="partial"?1:0),0);
-  const level=available.length<2?"비교 제한":score>=3?"높음":score>=2?"보통":"낮음";
-  return {matches,score,level};
-}
-
 function transitionText(point) {
   return point.wave===5 || point.wave==="C" ? point.wave+"파" :
     point.wave+"→"+(typeof point.wave==="number"?point.wave+1:point.wave==="A"?"B":"C");
@@ -543,7 +494,7 @@ function removeTestDrawings() {
   } catch { /* Browser storage may be unavailable. */ }
 }
 
-export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparison,getElliottFrames,selectElliottFrame}) {
+export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparison,getCalendar,getEvidenceChart,priceGuides,getElliottFrames,getFinerBars,selectElliottFrame}) {
   const dialog = get("chart-tool-dialog"), body = get("chart-tool-body"), task = get("chart-task");
   const noteStatus = get("chart-tool-status"), canvas = get("market-chart"), secondCanvas = get("secondary-market-chart");
   removeTestDrawings();
@@ -842,9 +793,9 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     section = next;
     dialog.dataset.section = next;
     get("chart-tool-title").textContent = toolbox[next] || (next === "types" ? "Line Type"
-      : next === "elliott" ? "엘리어트분석" : "Chart Toolbox");
+      : next === "elliott" ? "엘리어트분석" : next==="evidence"?"매매근거":"Chart Toolbox");
     body.replaceChildren();
-    if (!["types","root","elliott"].includes(next)) body.append(button("‹ Toolbox",()=>render("root")));
+    if (!["types","root","elliott","evidence"].includes(next)) body.append(button("‹ Toolbox",()=>render("root")));
     sections[next]();
     body.querySelector("button")?.focus();
   }
@@ -865,6 +816,70 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
   dialog.addEventListener("cancel",event=>event.stopPropagation());
   dialog.addEventListener("close",()=>{compareRequest+=1;});
 
+  const evidenceButton=get("chart-evidence");
+  let evidence,requestVersion=0;
+  function showEvidence() {
+    body.replaceChildren();
+    if (!evidence) {
+      body.append(element("p","분석할 시세가 부족합니다."));
+      return;
+    }
+    const {label,tone,rows,caption,score}=evidence;
+    const header=element("div","");
+    header.className="evidence-header";
+    header.dataset.tone=tone;
+    header.append(element("strong",label),element("span",caption));
+    body.append(header);
+    const summary=element("div","");
+    summary.className="evidence-score";
+    summary.dataset.tone=score>=2?"green":score<=-2?"red":"orange";
+    summary.textContent="기술 점수 "+(score>0?"+":"")+score+" · "+(score>=2?"상승 우세":score<=-2?"하락 우세":"방향 혼재");
+    body.append(summary);
+    for (const row of rows) {
+      const line=element("div","");
+      line.className="evidence-row";
+      line.dataset.tone=row.vote>0?"green":row.vote<0?"red":"orange";
+      line.append(element("strong",row.label),element("span",row.text),
+        element("b",row.label==="주요 일정"?"KST":row.vote>0?"+1":String(row.vote)));
+      body.append(line);
+    }
+    const rules=element("details","");
+    rules.append(element("summary","색상과 점수 기준"),
+      element("p","첫 예상 구간의 다수 방향, RSI 30~70 안에서 50 대비 방향, 가장 가까운 빗각 기울기, 현재가 2% 이내 지지·저항을 각각 +1, 0, −1로 합산합니다. 숨긴 선도 포함합니다."),
+      element("p","합계 +2 이상은 상승 우세, −2 이하는 하락 우세입니다. 그 외에는 혼재입니다. 시세가 4일을 넘거나 파동·RSI가 부족하면 주황으로 표시합니다."),
+      element("p","오늘부터 3일간 경제지표·금리 결정·해당 종목 실적이 있거나 일정 확인이 7일을 넘으면 주황입니다. 종목별 실적은 잠정 일정일 수 있습니다."));
+    body.append(rules,element("p","규칙에 따른 참고 정보입니다. 수익 확률이나 주문 신호를 뜻하지 않습니다."));
+  }
+  function updateEvidence() {
+    const version=++requestVersion;
+    evidence=null;
+    delete evidenceButton.dataset.tone;
+    evidenceButton.removeAttribute("aria-label");
+    if (!series) return;
+    const interval=viewKeys.includes(frame)?frame:"day";
+    const {chart,asOf}=getEvidenceChart(interval);
+    if (!chart?.bars.length || !asOf) {
+      evidenceButton.dataset.tone="orange";
+      evidenceButton.setAttribute("aria-label","매매근거 · 시세 부족");
+      return;
+    }
+    const index=chart.bars.length-1;
+    const routes=waveOptions({[interval]:chart.bars})[interval].map(c=>c.scenarios[0]);
+    const inputs={price:chart.bars[index][4],index,rsi:chart.strength[index],routes,
+      guides:priceGuides(chart,interval),asOf};
+    const caption=symbol+" · "+elliottFrames.find(([key])=>key===interval)[1]+" · "+new Date(asOf*1000).toISOString().slice(0,10);
+    function apply(calendar) {
+      if (version!==requestVersion) return;
+      evidence={...tradeEvidence({...inputs,calendar}),caption};
+      evidenceButton.dataset.tone=evidence.tone;
+      evidenceButton.setAttribute("aria-label","매매근거 · "+evidence.label);
+      if (dialog.open && section==="evidence") showEvidence();
+    }
+    apply(null);
+    getCalendar(symbol).then(apply,()=>apply({events:[],covered:false}));
+  }
+  sections.evidence=showEvidence;
+  evidenceButton.onclick=()=>{updateEvidence();open("evidence");};
   const allButton=get("chart-elliott-all");
   let allWaves=null;
   function setAllWaves(marks) {
@@ -874,6 +889,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
   allButton.onclick=async()=>{
     if (allWaves) {
       setAllWaves(null);
+      setDetails(false);
       message="";
       update();
       return;
@@ -915,19 +931,19 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     detailButton.title=on?"세부 파동 숨기기":"세부 파동 보기";
   }
   function detailMarks(marks) {
-    const main=marks.find(m=>m.elliott && m.type==="polyline");
-    const anchors=main?.forecast ? main.forecast.anchors : main?.points;
     const {start,windowSize}=getView();
     const bars=series.bars.slice(start,start+windowSize);
-    return elliottDetails(bars,anchors);
+    return candidateDetails(bars,marks,getFinerBars(frame));
   }
-  detailButton.onclick=()=>{
-    if (!series) return;
+  detailButton.onclick=async()=>{
+    if (!series || allButton.disabled) return;
+    if (!detailsOn && !allWaves && !saved.some(m=>m.elliott) && viewKeys.includes(frame)) {
+      await allButton.onclick();
+      if (!allWaves || !series) return;
+    }
     setDetails(!detailsOn);
     if (detailsOn) options.layers.drawings=true;
-    message=!detailsOn?"":detailMarks(allWaves?.[frame]??saved).length
-      ? "민트색 점선 · 실제 봉의 세부 변곡점 (조건을 충족한 구간만 번호 표시)"
-      : "이 구간에는 확인된 세부 변곡점이 부족합니다.";
+    message=detailsOn && !detailMarks(allWaves?.[frame]??saved).length ? "확인된 세부 변곡점이 부족합니다." : "";
     update();
   };
   function currentMarks(marks,bars) {
@@ -1102,18 +1118,16 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     }
     const analyzed=state?.analyzed??findElliottWavesByFrame(frames);
     const pools=state?.pools??waveOptions(frames);
-    const selection=state?.selection??{};
-    if (!state) {
-      const initial=findElliottScenariosByFrame(frames);
-      for (const key of viewKeys) {
-        const r=initial[key].scenarios[0];
-        selection[key]=Math.max(0,pools[key].findIndex(c=>c.scenarios[0].activeWave===r?.activeWave &&
-          c.scenarios[0].direction===r.direction));
-      }
+    const selection=state?.selection??Object.fromEntries(viewKeys.map(key=>[key,0]));
+    for (const key of viewKeys) if (!pools[key][selection[key]]) selection[key]=0;
+    function actionLabel(route,bars) {
+      const text=waveAction(route,bars);
+      const badge=element("b",text);
+      badge.className="wave-action";
+      badge.dataset.action=text;
+      badge.setAttribute("aria-label","규칙상 "+text);
+      return badge;
     }
-    const scenarios=selectedViews(frames,pools,selection);
-    const order=[...elliottFrames].reverse();
-    const hierarchy=waveHierarchy(scenarios);
     const choices=element("div","");
     choices.className="wave-choices";
     choices.setAttribute("role","group");
@@ -1121,26 +1135,17 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     const items=[];
     const detail=element("div","");
     detail.className="wave-scroll";
-    const relation=element("div","");
-    relation.className="wave-relation";
-    relation.setAttribute("aria-live","polite");
     function select(key) {
-      relation.replaceChildren();
       for (const item of items) {
         item.panel.hidden=item.key!==key;
         item.control.setAttribute("aria-pressed",String(item.key===key));
-        const comparison=item.key===key?{kind:"selected",label:"비교 기준"}:compareWaveViews(scenarios,key,item.key);
-        const tag=element("span",comparison.label);
-        tag.dataset.match=comparison.kind;
-        relation.append(tag);
-        item.control.setAttribute("aria-label",item.caption+" · "+comparison.label);
       }
       detail.scrollTop=0;
     }
-    results.append(choices,relation,detail);
-    for (const [interval,label] of order) {
+    results.append(choices,detail);
+    for (const [interval,label] of elliottFrames) {
       const result=analyzed[interval];
-      const currentScenario=scenarios[interval];
+      const currentScenario=pools[interval][selection[interval]]??{scenarios:[]};
       const panel=element("section","");
       panel.className="elliott-timeframe";
       panel.id="wave-panel-"+interval;
@@ -1151,7 +1156,6 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       control.append(element("span",label+(pools[interval].length>1?" · 후보 "+(selection[interval]+1):"")));
       if (route) {
         const up=legUp(route);
-        const row=hierarchy.rows[items.length];
         const phase=element("strong",route.activeWave+"파 "+(up?"↑":"↓"));
         phase.style.color=up?"#69e6c0":"#ffa2a9";
         const trace=element("span","");
@@ -1164,38 +1168,23 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
           <polyline points="${coords.slice(0,split+1).join(" ")}" fill="none" stroke="#62dabb" stroke-width="2"/>
           <polyline points="${coords.slice(split).join(" ")}" fill="none" stroke="${route.color}" stroke-width="2" stroke-dasharray="4 2"/>
           <circle cx="${coords[split][0]}" cy="${coords[split][1]}" r="3" fill="#62dabb"/></svg>`;
-        control.append(phase,element("small",row.stage+" · "+row.kind),trace,element("small",route.activeWave+"파 끝 예상"),element("b","$"+route.points[1].price.toFixed(2)));
+        control.append(phase,actionLabel(route,frames[interval]),trace,element("small",route.activeWave+"파 끝 예상"),element("b","$"+route.points[1].price.toFixed(2)));
       } else {
         control.append(element("strong","미확정"),element("small",result.insufficientBars?"시세 부족":result.candidates.length?"5파 조정 후보":"진행 후보 없음"));
       }
       choices.append(control);
-      items.push({key:interval,control,panel,caption:control.textContent,available:Boolean(route||result.candidates.length)});
+      items.push({key:interval,control,panel,available:Boolean(route||result.candidates.length)});
       panel.setAttribute("aria-label",label+" 상세");
       const heading=element("div","");
       heading.className="wave-heading";
-      heading.append(element("strong",label+" 상세"),element("span",frames[interval]?.length ? new Date(frames[interval].at(-1)[0]*1000).toISOString().slice(0,10)+" 기준" : "시세 없음"));
+      heading.append(element("strong",label+" · 규칙상 판단"),element("span",frames[interval]?.length ? new Date((frames.day?.at(-1)??frames[interval].at(-1))[0]*1000).toISOString().slice(0,10)+" 기준" : "시세 없음"));
       panel.append(heading);
-      const notes=element("div","");
-      if (route) {
-        const path=element("div","");
-        path.className="wave-path";
-        path.append(element("span","파동 위치 추정"));
-        for (let i=0;i<items.length;i++) {
-          const row=hierarchy.rows[i];
-          if (i) path.append(element("span",row?.link?.inside?"›":"∥"));
-          path.append(element("b",order[i][1]+(row?(" ①②③④⑤"[row.wave]??row.wave):" ?")));
-        }
-        panel.append(path);
-      }
       if (route) {
         const list=element("div","");
         list.className="wave-options";
         list.setAttribute("role","group");
         list.setAttribute("aria-label",label+" 파동 해석 선택");
-        const ranked=pools[interval].map((candidate,index)=>({
-          candidate,index,...compareCandidate(frames,pools,selection,interval,index)
-        })).sort((a,b)=>b.score-a.score);
-        ranked.forEach(({candidate,index,matches,level})=>{
+        pools[interval].forEach((candidate,index)=>{
           const r=candidate.scenarios[0];
           const choice=button("",()=>{
             if (selection[interval]===index) return;
@@ -1205,40 +1194,10 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
             body.querySelector(".elliott-timeframe:not([hidden]) .wave-options [aria-pressed=true]")?.focus({preventScroll:true});
           },selection[interval]===index);
           const name=element("strong",`${index+1} · ${r.direction==="up"?"상승":"하락"}${r.activeWave==="A"?" 조정":" 추세"} · ${r.activeWave}파 ${legUp(r)?"↑":"↓"}`);
-          const grade=element("b","정합성 "+level);
-          grade.dataset.level=level;
-          choice.append(name,grade);
-          for (const match of matches) {
-            const text=order.find(([key])=>key===match.key)[1]+" "+match.label;
-            const badge=element("span",text);
-            badge.dataset.match=match.kind;
-            choice.append(badge);
-          }
+          choice.append(name,actionLabel(r,frames[interval]));
           list.append(choice);
         });
         panel.append(list);
-        const compare=element("details","");
-        compare.className="wave-comparison";
-        compare.append(element("summary",label+" 기준 · 다른 주기와 비교"));
-        for (const [key,name] of order) {
-          if (key===interval) continue;
-          const match=compareWaveViews(scenarios,interval,key);
-          const msg=match.kind==="unknown"?"진행 후보 없음":[
-            match.trend?"추세 일치":"추세 반대",match.motion?"진행 방향 일치":"진행 방향 반대",
-            match.wave?"같은 파동 번호":"다른 파동 번호",match.inside?"상위 기간 내":"기간 미확인"
-          ].join(" · ");
-          compare.append(element("p",name+" — "+msg));
-        }
-        panel.append(compare);
-      }
-      if (currentScenario.links?.length) {
-        const reasons=currentScenario.links.map(l=>{
-          const name=l.interval==="month"?"월봉":"주봉";
-          return name+" "+l.wave+"파"+(!l.inside?"보다 먼저 시작":l.aligned?"와 추세 일치":"와 추세 반대");
-        });
-        notes.append(element("p",`상위 기간 점수 ${currentScenario.fit}/${2*reasons.length} · ${reasons.join(" / ")}`));
-      } else if (interval!=="month" && currentScenario.scenarios.length) {
-        notes.append(element("p","상위 파동 미확정 · 독립 분석"));
       }
       if (!currentScenario.scenarios.length) {
         panel.append(element("p","현재 데이터 시점에서 미완성 파동 조건을 확인하지 못했습니다."));
@@ -1248,22 +1207,17 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       for (const [index,candidate] of result.candidates.entries()) {
         appendElliottCandidate(panel,candidate,index,interval,label);
       }
-      if (notes.childElementCount) (panel.querySelector(".elliott-scenario details")??panel).append(notes);
       detail.append(panel);
     }
     const available=items.filter(item=>item.available);
-    select(state?.key??available.find(item=>item.key===frame)?.key ?? available.at(-1)?.key ?? "day");
+    select(state?.key??available.find(item=>item.key===frame)?.key ?? available[0]?.key ?? "day");
     const help=element("details","");
     help.className="wave-help";
     help.append(element("summary","차트 읽는 법과 후보 선정 기준"),
       element("p","화살표는 현재 파동 방향, 민트색 점은 현재가, 점선은 예상 경로입니다. 각 미니 차트는 독립적인 가격축을 사용합니다."),
-      element("p","후보는 변곡점 탐색 폭을 달리한 파동 해석입니다. 번호는 고정되며 정합성이 높은 순으로 표시합니다. 같은 추세와 파동 번호는 하나로 묶습니다. 기준·단축·확장은 선택한 해석 안의 가격 변형입니다."),
-      element("p","다른 두 주기에서 선택한 후보와 비교합니다. 관점 일치 2점, 부분 일치 1점, 상반 0점으로 합계 3~4점은 높음, 2점은 보통, 0~1점은 낮음입니다. 비교 대상이 부족하면 등급을 보류합니다."),
-      element("p","관점 일치는 하위 후보가 상위 파동 기간에 시작하고 추세와 현재 진행 방향이 모두 같다는 뜻입니다. 파동 번호는 달라도 됩니다. 같은 시세에서 나온 비교이며 예측 확률이 아닙니다."),
-      element("p","초반(1·2파), 중반(3파), 후반(4·5파)은 5파 중 순서입니다. 남은 시간을 의미하지 않습니다."),
-      element("p","›는 하위 후보가 상위 파동 기간 안에서 시작했다는 뜻입니다. 세부파동 번호까지 검증한 것은 아닙니다. ∥는 연결되지 않은 독립 추정입니다."),
-      element("p","방향 비교는 현재 진행 중인 파동 기준입니다. 상위 기간 점수는 상위 파동 시작 이후 형성되면 1점, 하위 추세가 상위 진행 방향과 같으면 1점을 더합니다. 조정 중에는 추세와 진행 방향이 반대입니다."),
-      element("p","완성된 5파는 마지막 변곡점 이후 5파 소요 기간 이내(최소 2봉, 최대 10봉)의 조정만 표시합니다. 예상 경로는 비율에 따른 가정이며 매매 신호가 아닙니다."));
+      element("p","후보마다 첫 예상 전환가와 현재가를 비교합니다. 상승 예상이고 직전 봉 종가보다 올랐으면 매수, 하락 예상이고 직전 봉 종가보다 내렸으면 매도입니다. 그 외에는 예상 방향에 따라 매수대기 또는 매도대기로 표시합니다."),
+      element("p","저장 시세나 진행 중인 봉도 반영합니다. 단순 규칙에 따른 참고 표시로, 수익률을 검증한 매매 전략이 아닙니다."),
+      element("p","후보는 변곡점 탐색 폭을 달리한 파동 해석입니다. 기준·단축·확장은 같은 후보의 예상 길이를 달리한 경로입니다."));
     detail.append(help);
     body.append(results);
   }
@@ -1290,6 +1244,19 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       }
       series = next;
       saved=currentMarks(saved,next.bars);
+      if (dialog.open && section==="elliott") {
+        const key=body.querySelector(".elliott-timeframe:not([hidden])")?.id.replace("wave-panel-","");
+        const scroll=body.querySelector(".wave-scroll")?.scrollTop??0;
+        const selection=Object.fromEntries(viewKeys.map(k=>{
+          const choices=body.querySelectorAll("#wave-panel-"+k+" .wave-options button");
+          return [k,Math.max(0,[...choices].findIndex(b=>b.getAttribute("aria-pressed")==="true"))];
+        }));
+        body.replaceChildren();
+        showElliottCandidates({key,selection});
+        const panel=body.querySelector(".wave-scroll");
+        if (panel) panel.scrollTop=scroll;
+      }
+      updateEvidence();
     },
     updateSeries(next, nextSymbol, nextFrame) {
       comparison = null;
@@ -1298,7 +1265,8 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
       if (symbol!==nextSymbol) setAllWaves(null);
       symbol = nextSymbol;
       frame = nextFrame;
-      setDetails(false);
+      updateEvidence();
+      if (!allWaves) setDetails(false);
       detailButton.hidden=!next;
       saved = next ? currentMarks(readDrawings(),next.bars) : [];
       forecastBands=true;

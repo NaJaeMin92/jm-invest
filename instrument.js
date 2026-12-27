@@ -1,11 +1,11 @@
 import {savedTime} from "./assets/device-cache.js?v=162";
 import {trendStyles,historicalDiagonals,horizontalLevels} from "./assets/chart-trends.js?v=116";
-import {prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=159";
+import {prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=160";
 import {setupStockTrades} from "./assets/stock-trades.js?v=162";
 import {setupExecutionFlags} from "./chart-executions.js?v=143";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
 
-import {setupChartTools} from "./chart-tools.js?v=97";
+import {setupChartTools} from "./chart-tools.js?v=98";
 import {orderKinds, needsPrice, populateKinds} from "./orders.js?v=83";
 
 const get = id => document.getElementById(id);
@@ -72,7 +72,7 @@ function mergeDaily(oldBars, newBars) {
   return [...days.values()].sort((a,b) => a[0] - b[0]);
 }
 
-export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,orders,readPositionSnapshot,subscribeOrderBook,canLoadChart,loadChart,loadExecutions,readSnapshot,writeSnapshot,signIn}) {
+export function setupInstrument({getCalendar,isSignedIn,search,nameFor,readList,saveList,orders,readPositionSnapshot,subscribeOrderBook,canLoadChart,loadChart,loadExecutions,readSnapshot,writeSnapshot,signIn}) {
   const dialog=get("stock-detail"), canvas=get("market-chart");
   const executions = setupExecutionFlags(async (symbol,from,to,signal,grouped)=>{
     const key="flags/"+[from,to,grouped].join("/");
@@ -573,6 +573,18 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
   let geometry;
   const tools = setupChartTools({
     redraw:draw, moveTo, getView:()=>({start,windowSize}), alternatives:[...savedQuotes],
+    getCalendar,
+    getEvidenceChart(interval) {
+      if (!quote?.daily?.length) return {};
+      return {chart:frame===interval?chart:prepareChart(quote.daily,interval),asOf:quote.daily.at(-1)[0]};
+    },
+    priceGuides,
+    getFinerBars(interval) {
+      if (interval==="day") return quote?.hourly??[];
+      if (interval==="week") return quote?.daily??[];
+      if (interval==="month") return prepareChart(quote?.daily??[],"week").bars;
+      return [];
+    },
     getElliottFrames() {
       if (!quote?.daily?.length) return null;
       return Object.fromEntries(["day","week","month"].map(interval=>
@@ -648,12 +660,8 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     overview.hidden=!on;
     draw();
   };
-  function updateDiagonals(end) {
-    if (overview.hidden) return [];
-    if (chart===historyChart && end===historyEnd) return enabledLines();
-    historyChart=chart;
-    historyEnd=end;
-    diagonals=historicalDiagonals(chart.bars,frame,end-1);
+  function priceGuides(chart,frame,end=chart.bars.length) {
+    const diagonals=historicalDiagonals(chart.bars,frame,end-1);
     // Also retain a medium-horizon angle when the longest history is far outside the view.
     const horizon=({day:378,week:130,month:90})[frame]??180;
     const offset=Math.max(0,end-1-horizon);
@@ -665,6 +673,14 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
       }
     }
     diagonals.push(...horizontalLevels(chart.bars,frame,end-1));
+    return diagonals;
+  }
+  function updateDiagonals(end) {
+    if (overview.hidden) return [];
+    if (chart===historyChart && end===historyEnd) return enabledLines();
+    historyChart=chart;
+    historyEnd=end;
+    diagonals=priceGuides(chart,frame,end);
     overview.replaceChildren();
     const groups=new Map();
     for (const g of diagonals) {

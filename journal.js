@@ -1,10 +1,10 @@
 import {createDeviceCache,savedTime} from "./assets/device-cache.js?v=162";
-import {setupCalendar} from "./assets/calendar.js?v=162";
+import {setupCalendar} from "./assets/calendar.js?v=163";
 import {setupLab} from "./assets/lab.js?v=164";
 import {setupStrategy,readStrategy,strategyPrefix,libraryDetails} from "./assets/strategy-editor.js?v=114";
 import {setupWatchEditor} from "./watch-editor.js?v=146";
 import {setupOrders} from "./orders.js?v=83";
-import { setupInstrument, sparkline } from "./instrument.js?v=190";
+import { setupInstrument, sparkline } from "./instrument.js?v=191";
 import {loadWatchSentiment} from "./market-panels.js?v=104";
 import {usMarketSession} from "./watch-quotes.js?v=64";
 
@@ -1000,6 +1000,7 @@ function labSymbols(){
 const lab=setupLab({readSymbols:labSymbols,
   loadChart,loadExecutions,canLoadChart,readStrategy,deviceCache,onSignIn(){returnToView="lab";selectView("account");}});
 const instrument = setupInstrument({
+  getCalendar:calendar.forSymbol,
   orders,isSignedIn:()=>Boolean(token),
   async readSnapshot(symbol,key) {
     if (!token) return null;

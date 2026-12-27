@@ -1,6 +1,6 @@
 import {chartTrends, trendStyles} from "./assets/chart-trends.js?v=116";
 import {study} from "./technical-indicators.js?v=76";
-import {renderAnnotations} from "./chart-annotations.js?v=62";
+import {renderAnnotations} from "./chart-annotations.js?v=63";
 
 // Bars are ordered [timestamp, open, high, low, close, volume].
 export function isIntraday(interval) {
@@ -96,7 +96,8 @@ export function drawChart(canvas, chart, frame, start, options) {
   const shown = bars.slice(start, end);
   const forecast = options.layers.drawings && options.forecast?.startTime === shown.at(-1)?.[0] &&
     options.forecast.endTime > shown.at(-1)[0] ? options.forecast : null;
-  const forecastBars = forecast ? Math.max(8,Math.ceil(shown.length*.42)) : 0;
+  const guideBars = options.diagonals?.length && end===bars.length ? 5 : 0;
+  const forecastBars = forecast ? Math.max(8,Math.ceil(shown.length*.42)) : guideBars;
   const priceBars = options.type === "heikin"
     ? (chart.heikin ??= heikinAshi(bars)).slice(start, end) : shown;
   const lower = options.lower === "none" ? null : study(chart, options.lower);
@@ -234,7 +235,7 @@ export function drawChart(canvas, chart, frame, start, options) {
   }
 
   for (const g of options.diagonals ?? []) {
-    const first=Math.max(start,g.index), last=end-1;
+    const first=Math.max(start,g.index), last=end-1+guideBars;
     if (first>=last) continue;
     ctx.save();
     ctx.beginPath();
@@ -461,7 +462,7 @@ export function drawChart(canvas, chart, frame, start, options) {
   }
   let drawingAt;
   if (options.layers.drawings && options.drawings.length) {
-    const xAt = time => {
+    const xAt = (time,interpolate=false) => {
       const lastVisible=shown.at(-1)[0];
       if (forecast && time>lastVisible) {
         const progress=Math.max(0,Math.min(1,(time-lastVisible)/(forecast.endTime-lastVisible)));
@@ -472,6 +473,10 @@ export function drawChart(canvas, chart, frame, start, options) {
         const middle = (low + high) >> 1;
         if (bars[middle][0] < time) low = middle + 1;
         else high = middle;
+      }
+      if (interpolate && low>0 && bars[low][0]>time) {
+        const fraction=(time-bars[low-1][0])/(bars[low][0]-bars[low-1][0]);
+        return x(low-1+fraction-start);
       }
       return x(low-start);
     };
