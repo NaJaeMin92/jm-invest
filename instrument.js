@@ -1051,7 +1051,8 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     get("chart-session-picker").hidden = value==="fourHour" || !isIntraday(value) || !quote?.fromKiwoom;
     chartStatus.hidden = true;
     const intraday = get("stock-intraday");
-    if (isIntraday(value)) get("stock-intraday-label").textContent = intraday.querySelector('[data-frame="'+value+'"]').textContent;
+    const option=intraday.querySelector('[data-frame="'+value+'"]');
+    if (option) get("stock-intraday-label").textContent=option.textContent;
     for (const item of intraday.querySelectorAll("button")) item.setAttribute("aria-pressed",String(item.dataset.frame===value));
     intraday.open=false;
     for (const button of get("stock-frames").querySelectorAll("button")) {

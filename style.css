@@ -1732,3 +1732,13 @@ a.position-identity { color:inherit; text-decoration:none; }
 .wave-options .wave-origin {grid-column:1/-1;font-size:11px;color:#a5b9cf;text-align:left}
 #wave-picker button {padding:4px 8px;line-height:1.25;font-variant-numeric:tabular-nums}
 #wave-picker button small {display:block;font-size:10px;font-weight:500;margin-top:2px}
+
+#stock-frames button span[aria-hidden] {display:none}
+@media(max-width:440px){
+  #stock-frames button {padding-inline:3px;font-size:11px;flex:1}
+}
+@media(max-width:379px){
+  #stock-frames button span:first-child {display:none}
+  #stock-frames button span[aria-hidden] {display:inline}
+  #stock-frames button {padding-inline:2px;font-size:12px}
+}
