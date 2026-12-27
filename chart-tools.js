@@ -435,42 +435,35 @@ function legUp(route) {
 }
 
 export function waveAction(route,bars,zone=waveActionRange(route,bars)) {
-  if (!zone) return "판단 보류";
-  const current=route.points[0].price;
-  const buy=route.points[1].price>current;
-  const side=buy?"매수":"매도";
-  const confirmed=buy?current>bars.at(-2)[4]:current<bars.at(-2)[4];
-  if (current>=zone.low && current<=zone.high) return confirmed?side:side+"구간";
-  if (buy?current<zone.low:current>zone.high) return "재분석";
-  return zone.touched?"추격주의":side+"대기";
+  const current=route?.points?.[0]?.price;
+  const target=route?.points?.[1]?.price;
+  if (![current,target].every(Number.isFinite) || current===target) return "";
+  const side=target>current?"매수":"매도";
+  return side+(zone && current>=zone.low && current<=zone.high?"구간":"대기");
 }
 
 export function waveActionRange(route,bars) {
   const pivot=route?.anchors?.at(-1);
   const current=route?.points?.[0];
   const target=route?.points?.[1]?.price;
-  if (!pivot || ![pivot.price,current?.price,target,bars?.at(-2)?.[4]].every(Number.isFinite)
+  if (!bars?.length || !pivot || ![pivot.price,current?.price,target].every(Number.isFinite)
       || pivot.price<=0 || target===current.price) return null;
   const start=bars.findIndex(bar=>bar[0]===pivot.time);
   if (start<0 || bars.at(-1)[0]!==current.time) return null;
   const buy=target>current.price;
-  let extreme=pivot.price,low,high,touched=false;
+  let extreme=pivot.price;
   for (let i=start+1;i<bars.length;i++) {
-    const [,,h,l,close]=bars[i];
+    const [,,h,l]=bars[i];
     if (!(Number.isFinite(h) && h>=l && l>0) || (buy?l<pivot.price:h>pivot.price)) return null;
-    // Check the prior zone first. A newly formed extreme may follow the candle's opposite wick.
-    if (low!=null && h>=low && l<=high) touched=true;
-    const next=buy?Math.max(extreme,h):Math.min(extreme,l);
-    if (next===extreme) continue;
-    extreme=next;
-    const span=Math.abs(extreme-pivot.price);
-    const digits=Math.min(extreme,pivot.price)+span*.382<1?4:2;
-    low=Number((Math.min(extreme,pivot.price)+span*.382).toFixed(digits));
-    high=Number((Math.max(extreme,pivot.price)-span*.382).toFixed(digits));
-    if (close>=low && close<=high) touched=true;
+    extreme=buy?Math.max(extreme,h):Math.min(extreme,l);
   }
-  if (low==null) return null;
-  return {low,high,touched,position:current.price<low?"구간 아래":current.price>high?"구간 위":"구간 내"};
+  const span=Math.abs(extreme-pivot.price);
+  if (!span) return null;
+  const lower=Math.min(extreme,pivot.price)+span*.382;
+  const digits=lower<1?4:2;
+  const low=Number(lower.toFixed(digits));
+  const high=Number((Math.max(extreme,pivot.price)-span*.382).toFixed(digits));
+  return {low,high};
 }
 
 export function findElliottScenariosByFrame(frames) {
@@ -1343,8 +1336,8 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     const conversion=getConversion();
     function rangeLabel(zone,compact=false) {
       const digits=zone?.low<1?4:2;
-      const price=zone?"$"+zone.low.toFixed(digits)+"–"+zone.high.toFixed(digits):"구간 보류";
-      const label=element("small",price+(zone&&!compact?" · "+zone.position:""));
+      const price=zone?"$"+zone.low.toFixed(digits)+"–"+zone.high.toFixed(digits):"";
+      const label=element("small",price);
       label.className="wave-zone";
       if (!compact && zone && conversion) label.append(soxlNote("SOXL "+soxlPrice(conversion.estimate(zone.low))+"–"+soxlPrice(conversion.estimate(zone.high))));
       return label;
@@ -1458,8 +1451,8 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
       element("p","4시간봉은 미국 동부 시간 09:30과 13:30에 시작합니다. 마지막 구간은 정규장 마감까지만 포함하며 진행 중인 봉도 반영합니다."),
       element("p","화살표는 현재 파동 방향, 민트색 점은 현재가, 점선은 예상 경로입니다. 각 미니 차트는 독립적인 가격축을 사용합니다."),
       element("p","4시간봉과 일봉은 서로 일치하는 후보만 표시합니다. 연결 아이콘 옆에는 일치하는 시간대와 후보 번호가 표시됩니다. 추세·진행 파동·예상 방향이 같고 각 전환점의 시간 차이가 큰 봉 한 개 이내, 가격 차이가 0.5% 이내이며 첫 예상가 차이가 1% 이내일 때 일치로 판단합니다. 일치 여부는 예측 확률을 뜻하지 않습니다."),
-      element("p","상승 예상은 매수, 하락 예상은 매도 관점입니다. 구간 도달 전에는 대기, 진입하면 매수구간·매도구간입니다. 구간 안에서 매수 관점은 직전 봉 종가보다 오르면 매수, 매도 관점은 내리면 매도로 표시합니다. 진입 후 예상 방향으로 벗어나면 추격주의, 반대쪽 경계를 넘으면 재분석입니다."),
-      element("p","매수·매도 참고 구간은 마지막 전환점 이후 고점(매수) 또는 저점(매도)까지 움직인 폭의 38.2~61.8% 되돌림입니다. 구간 위·아래·내는 현재가 위치입니다. 전환점이 깨지거나 가격 이력이 부족하면 구간 산출을 보류합니다."),
+      element("p","첫 예상가가 현재가보다 높으면 매수, 낮으면 매도 관점입니다. 현재가가 참고 가격 범위 안에 있으면 매수구간·매도구간, 밖에 있으면 매수대기·매도대기로 표시합니다."),
+      element("p","매수·매도 참고 구간은 마지막 전환점 이후 고점(매수) 또는 저점(매도)까지 움직인 폭의 38.2~61.8% 되돌림입니다. 전환점이 깨지거나 시세가 부족하면 가격 범위를 비워 두고 대기로 표시합니다."),
       element("p","저장 시세나 진행 중인 봉도 반영합니다. 단순 규칙에 따른 참고 표시로, 수익률을 검증한 매매 전략이 아닙니다."),
       element("p","작은 움직임을 걸러 큰 파동도 탐색합니다. 4시간봉은 일봉의 고점·저점과 실제 가격이 일치하면 시작점으로 검토합니다. 같은 파동도 시작점이 다르면 별도 후보입니다. 기준·단축·확장은 같은 후보의 예상 길이를 달리한 경로입니다."));
     detail.append(help);

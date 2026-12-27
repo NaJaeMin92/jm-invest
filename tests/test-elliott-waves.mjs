@@ -180,7 +180,7 @@ test("each timeframe is evaluated independently and in daily-first order",()=>{
   assert.deepEqual(counts.day,findElliottScenariosByFrame({day}).day);
 });
 
-test("buy and sell actions require both price location and confirmation",()=>{
+test("buy and sell actions depend only on current price and inclusive zone boundaries",()=>{
   for (const buy of [true,false]) {
     const side=buy?"매수":"매도";
     const price=x=>buy?x:220-x;
@@ -192,12 +192,12 @@ test("buy and sell actions require both price location and confirmation",()=>{
     assert.equal(action(118,116),side+"대기");
     assert.equal(action(118,112.36),side+"구간");
     assert.equal(action(110,110),side+"구간");
-    assert.equal(action(108,111),side);
+    assert.equal(action(108,111),side+"구간");
     assert.equal(action(110,107.64),side+"구간");
-    assert.equal(action(110,105),"재분석");
-    assert.equal(action(110,116),"추격주의");
+    assert.equal(action(110,105),side+"대기");
+    assert.equal(action(110,116),side+"대기");
   }
-  assert.equal(waveAction(null,[]),"판단 보류");
+  assert.equal(waveAction(null,[]),"");
 });
 
 test("details follow each parent color once even with duplicate forecast variants",()=>{
@@ -316,11 +316,12 @@ test("action ranges use observed extremes and reject broken pivots",()=>{
   const bars=[[1,100,200,100,110],[2,110,120,105,115],[3,115,116,109,110]];
   const route={anchors:[{time:1,price:100}],points:[{time:3,price:110},{price:150}]};
   assert.equal(waveAction(route,bars),"매수구간");
-  assert.deepEqual(waveActionRange(route,bars),{low:107.64,high:112.36,touched:true,position:"구간 내"});
+  assert.deepEqual(waveActionRange(route,bars),{low:107.64,high:112.36});
   route.points[1].price=80;
   route.anchors[0].price=125;
-  assert.deepEqual(waveActionRange(route,bars),{low:112.64,high:117.36,touched:true,position:"구간 아래"});
+  assert.deepEqual(waveActionRange(route,bars),{low:112.64,high:117.36});
   assert.equal(waveActionRange(route,bars.slice(1)),null);
+  assert.equal(waveAction(route,bars.slice(1)),"매도대기");
   route.anchors[0].price=119;
   assert.equal(waveActionRange(route,bars),null);
 });

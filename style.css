@@ -1694,8 +1694,8 @@ a.position-identity { color:inherit; text-decoration:none; }
 }
 
 .elliott-timeframes b.wave-action {font-size:12px;font-weight:650;color:#c3c9ed}
-.elliott-timeframes b.wave-action[data-action="매수"] {color:#69e6c0}
-.elliott-timeframes b.wave-action[data-action="매도"] {color:#ffa2a9}
+.elliott-timeframes b.wave-action[data-action="매수구간"] {color:#69e6c0}
+.elliott-timeframes b.wave-action[data-action="매도구간"] {color:#ffa2a9}
 [data-tone=green] {--signal:#69e6ae}
 [data-tone=red] {--signal:#ff8989}
 [data-tone=orange] {--signal:#ffb75b}
@@ -1762,10 +1762,6 @@ a.position-identity { color:inherit; text-decoration:none; }
 #soxl-box #soxl-target {font-size:16px}
 #stock-detail:has(#chart-panel[hidden]) #soxl-controls {display:none}
 #stock-detail:has(#wave-picker:not([hidden]),#diagonal-overview:not([hidden])) #market-chart:not([hidden]) {height:clamp(270px,38dvh,500px)}
-.elliott-timeframes b.wave-action[data-action$="구간"] {color:#a9d7ff}
-.elliott-timeframes b.wave-action[data-action="재분석"] {color:#ff838a}
-.elliott-timeframes b.wave-action:is([data-action="추격주의"],[data-action="판단 보류"]) {color:#c1ccde}
-#stock-frames button {touch-action:manipulation}
 /* Cross-timeframe matches share a quiet tint. Selection keeps the stronger accent. */
 #wave-picker button.wave-match[aria-pressed=false],
 #chart-tool-body :is(.wave-options button,.wave-choice).wave-match[aria-pressed=false] {
