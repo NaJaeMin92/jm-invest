@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  waveHierarchy,
+  waveHierarchy, compareWaveViews,
   findElliottScenarios,
   findElliottScenariosByFrame,
   findElliottWaves,
@@ -198,4 +198,20 @@ test("hierarchy distinguishes current direction, wave position and missing links
   assert.equal(waveHierarchy({month,day}).structure,"연결 미확정");
   assert.equal(waveHierarchy({month,week,day:count(3,"up","week",false)}).structure,"시작 구간 불일치");
   assert.equal(waveHierarchy({month:count(3,"up"),week,day:count(1,"up","week")}).direction,"세 주기 모두 상승");
+});
+
+test("view agreement separates the trend from a corrective move and requires nested dates",()=>{
+  const count=(activeWave,direction,inside=true)=>({
+    scenarios:[{activeWave,direction}],links:[{interval:"month",inside},{interval:"week",inside}]
+  });
+  const counts={month:count(4,"up"),week:count(2,"down"),day:count(3,"up")};
+  assert.equal(compareWaveViews(counts,"day","week").label,"방향만 일치");
+  assert.equal(compareWaveViews(counts,"month","day").label,"추세만 일치");
+  assert.equal(compareWaveViews(counts,"month","week").kind,"opposite");
+  counts.week=count(5,"up");
+  assert.equal(compareWaveViews(counts,"week","day").kind,"match");
+  assert.equal(compareWaveViews(counts,"day","week").wave,false);
+  counts.day=count(3,"up",false);
+  assert.notEqual(compareWaveViews(counts,"week","day").kind,"match");
+  assert.equal(compareWaveViews({},"day","month").kind,"unknown");
 });

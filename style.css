@@ -1645,3 +1645,27 @@ a.position-identity { color:inherit; text-decoration:none; }
 .wave-path b:last-child {color:#a3e9cf}
 .wave-choice strong + small {color:#d2dbea}
 @media(max-width:365px){.wave-relation,.wave-path {font-size:11px;gap:4px}}
+
+/* The selector stays still while the selected timeframe scrolls independently. */
+#chart-tool-dialog[open][data-section="elliott"] {
+  height:min(780px,calc(100dvh - var(--nav-space) - 22px - env(safe-area-inset-top)));
+  display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden;
+}
+#chart-tool-dialog[data-section="elliott"] #chart-tool-body {min-height:0;grid-template-rows:minmax(0,1fr)}
+.elliott-timeframes {min-height:0;grid-template-rows:auto auto minmax(0,1fr);gap:6px}
+.wave-scroll {min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;overflow-anchor:none}
+.wave-relation {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:0;background:none}
+.wave-relation span {background:#1a2b40;text-align:center;font-size:clamp(10px,2.9vw,12px);line-height:25px;border-radius:7px;white-space:nowrap}
+.wave-relation [data-match="match"] {color:#88f2c8;background:#123c36}
+.wave-relation [data-match="partial"] {color:#ffcb82;background:#372e23}
+.wave-relation [data-match="selected"] {color:#a4daff;background:#203b56}
+.wave-relation [data-match="opposite"] {color:#ffb4ba;background:#3f2731}
+.wave-comparison summary {padding:2px 0 4px;color:#abc7df}
+.wave-scroll .wave-heading {padding-top:4px}
+@media(max-width:365px){.wave-relation{gap:4px}}
+@media(max-height:540px){
+  .wave-choice svg,.wave-choice small,.wave-choice b{display:none}
+  #chart-tool-body .wave-choice {padding:4px;flex-direction:row;gap:5px}
+  .wave-choice span {width:auto}
+  .wave-choice strong {font-size:13px}
+}
