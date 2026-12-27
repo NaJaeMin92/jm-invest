@@ -666,15 +666,25 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
     }
     diagonals.push(...horizontalLevels(chart.bars,frame,end-1));
     overview.replaceChildren();
-    const counts=new Map();
+    const groups=new Map();
     for (const g of diagonals) {
-      const n=(counts.get(g.label)??0)+1;
-      counts.set(g.label,n);
+      if (!groups.has(g.label)) {
+        const group=document.createElement("div");
+        group.setAttribute("role","group");
+        group.setAttribute("aria-label",g.label);
+        group.style.setProperty("--guide",g.color);
+        const label=document.createElement("span");
+        label.textContent=g.label;
+        group.append(label);
+        groups.set(g.label,group);
+      }
+      const group=groups.get(g.label);
+      const n=group.childElementCount;
       g.id=[current,frame,g.label,n].join(":");
       const toggle=document.createElement("button");
       toggle.type="button";
-      toggle.textContent=g.label+" "+n;
-      toggle.style.setProperty("--guide",g.color);
+      toggle.textContent=String(n);
+      toggle.setAttribute("aria-label",g.label+" "+n);
       toggle.setAttribute("aria-pressed",String(!mutedLines.has(g.id)));
       toggle.onclick=()=>{
         if (mutedLines.has(g.id)) mutedLines.delete(g.id);
@@ -682,7 +692,10 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
         toggle.setAttribute("aria-pressed",String(!mutedLines.has(g.id)));
         draw();
       };
-      overview.append(toggle);
+      group.append(toggle);
+    }
+    for (const name of ["저점 빗각","고점 빗각","지지선","저항선"]) {
+      if (groups.has(name)) overview.append(groups.get(name));
     }
     if (!diagonals.length) overview.textContent="반복 접점이 부족합니다.";
     return enabledLines();
