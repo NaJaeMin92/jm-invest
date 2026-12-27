@@ -3,7 +3,6 @@ export const trendStyles = {
   long: {label:"장기 추세", color:"#aeacff"},
   short: {label:"단기 추세", color:"#80c9ff"},
   support: {label:"지지", color:"#68d8b4"},
-  resistance: {label:"저항", color:"#efae83"},
   fibonacci: {label:"피보나치", color:"#dcc78f"}
 };
 
@@ -87,7 +86,7 @@ function retracement(bars, radius, minSpan, start) {
     price:last.price-move*ratio, slope:0, label:(ratio*100).toFixed(1)+"%"}));
 }
 
-export function chartTrends(source, frame, end = source.length) {
+export function chartTrends(source, frame, end = source.length, {includeResistance=true} = {}) {
   const settings = horizons[frame] ?? horizons.day;
   if (end < 3) return [];
   const ranges = source.slice(Math.max(0,end-20),end).map(b=>b[2]-b[3]).sort((a,b)=>a-b);
@@ -101,7 +100,7 @@ export function chartTrends(source, frame, end = source.length) {
       const points = pivots(bars,support ? 3 : 2,radius);
       const line = diagonal(points,bars,support,key,tolerance,span);
       if (line) guides.push({...line,index:start+line.index});
-      if (h === 0) {
+      if (h === 0 && (support || includeResistance)) {
         const band = zone(points,support,bars,tolerance,span);
         if (band) guides.push({...band,index:start+band.index});
       }

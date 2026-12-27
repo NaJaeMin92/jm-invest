@@ -1,6 +1,6 @@
 import {savedTime} from "./assets/device-cache.js?v=162";
-import {trendStyles} from "./assets/chart-trends.js?v=82";
-import {prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=153";
+import {trendStyles} from "./assets/chart-trends.js?v=114";
+import {prepareChart, drawChart, isIntraday, visibleBars, elliottViewport} from "./instrument-chart.js?v=154";
 import {setupStockTrades} from "./assets/stock-trades.js?v=162";
 import {setupExecutionFlags} from "./chart-executions.js?v=143";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
@@ -595,7 +595,7 @@ export function setupInstrument({isSignedIn,search,nameFor,readList,saveList,ord
       return bars.length ? prepareChart(bars, interval) : null;
     }
   });
-  const trends = {long:true, short:true, support:true, resistance:true, fibonacci:false};
+  const trends = {long:true, short:true, support:true, fibonacci:false};
   const trendKey = "jm-invest:chart-trends:v1";
   try {
     const saved = JSON.parse(localStorage.getItem(trendKey));

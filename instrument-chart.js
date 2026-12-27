@@ -1,4 +1,4 @@
-import {chartTrends, trendStyles} from "./assets/chart-trends.js?v=82";
+import {chartTrends, trendStyles} from "./assets/chart-trends.js?v=114";
 import {study} from "./technical-indicators.js?v=76";
 import {renderAnnotations} from "./chart-annotations.js?v=61";
 
@@ -118,7 +118,7 @@ export function drawChart(canvas, chart, frame, start, options) {
   const axisWidth=Math.max(45,Math.ceil(ctx.measureText(priceText(maximumPrice)).width)+12);
   const pad = 8, width = w-axisWidth;
   const guideLegend = Object.entries(trendStyles).filter(([key])=>options.trends?.[key])
-    .map(([key,style])=>({key,...style,label:key==="support"?"지지선":key==="resistance"?"저항선":style.label}));
+    .map(([key,style])=>({key,...style,label:key==="support"?"지지선":style.label}));
   const guideRows = [];
   let guideX = pad;
   for (const guide of guideLegend) {
@@ -196,7 +196,7 @@ export function drawChart(canvas, chart, frame, start, options) {
     // The last visible candle may still be forming, including during replay.
     const through = end-1;
     if (chart.trendCache?.through !== through) {
-      chart.trendCache = {through, lines:chartTrends(bars,frame,through)};
+      chart.trendCache = {through, lines:chartTrends(bars,frame,through,{includeResistance:false})};
     }
     ctx.save();
     ctx.beginPath();
@@ -246,7 +246,7 @@ export function drawChart(canvas, chart, frame, start, options) {
     for (const guide of guides) {
       const y = baseline - 4;
       ctx.save();
-      ctx.setLineDash(guide.key==="short" ? [5,3] : ["support","resistance"].includes(guide.key) ? [2,3] : []);
+      ctx.setLineDash(guide.key==="short" ? [5,3] : guide.key==="support" ? [2,3] : []);
       line([[guide.x,y],[guide.x+15,y]],guide.color,guide.key==="long"?1.8:1.25);
       ctx.restore();
       label(guide.label,guide.x+20,baseline,guide.color);

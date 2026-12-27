@@ -35,3 +35,10 @@ test("confirmed impulse yields three retracement levels only during a pullback",
   assert.equal(fib(prices.slice(0,-6)).length,0);
   assert.equal(fib([...prices,9]).length,0);
 });
+
+test("chart omits resistance without changing strategy signals or support",()=>{
+  const flat=bars.map(([i])=>{const m=30+2*Math.cos(i*Math.PI/3);return [i,m,m+1,m-1,m,100];});
+  const all=chartTrends(flat,"day");
+  assert.ok(all.some(g=>g.key==="resistance"));
+  assert.deepEqual(chartTrends(flat,"day",flat.length,{includeResistance:false}),all.filter(g=>g.key!=="resistance"));
+});
