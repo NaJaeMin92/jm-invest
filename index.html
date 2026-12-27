@@ -18,8 +18,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://mfycpprqyaidoixytdim.supabase.co" crossorigin>
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..850&amp;display=swap">
-<link rel="stylesheet" href="./style.css?v=175">
-<script type="module" src="./journal.js?v=188"></script>
+<link rel="stylesheet" href="./style.css?v=176">
+<script type="module" src="./journal.js?v=189"></script>
 </head>
 <body class="trade-page" data-view="home">
 <main id="account">
@@ -263,8 +263,6 @@
 <button type="button" id="stock-trades-view" aria-controls="stock-trades" aria-pressed="false">거래내역</button>
 </div>
 <section id="chart-panel">
-<div id="chart-test-actions"><button id="chart-elliott-candidates" type="button" aria-haspopup="dialog" aria-controls="chart-tool-dialog">엘리어트 후보 테스트</button> <button id="chart-diagonals" type="button" aria-pressed="false" aria-controls="diagonal-overview">주요 가격선</button> <button id="chart-elliott-detail" type="button" aria-pressed="false" hidden>세부파동 보기</button></div>
-<div id="diagonal-overview" hidden></div>
 <div id="chart-area">
 <div id="drawing-actions" hidden aria-label="Selected drawing">
 <button id="drawing-move" type="button" aria-label="Move drawing" title="Move drawing" aria-pressed="false">✥</button>
@@ -299,6 +297,20 @@
 <summary aria-label="분석선" title="분석선"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 7h6m4 0h8M3 17h10m4 0h4"/><circle cx="11" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg></summary>
 <div id="trend-controls" role="group" aria-label="차트 분석선 표시"></div></details>
 <button id="stock-expand" aria-pressed="false" aria-label="Expand chart">⛶</button></div>
+<div id="analysis-dock">
+<div id="diagonal-overview" role="group" aria-label="가격선 종류별 표시" hidden></div>
+<div id="chart-test-actions" role="group" aria-label="차트 분석">
+<button id="chart-elliott-candidates" type="button" aria-haspopup="dialog" aria-controls="chart-tool-dialog" aria-label="엘리어트 파동 후보 분석">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 18 5-9 4 5 6-10 5 5"/><circle cx="7" cy="9" r="1.6"/><circle cx="17" cy="4" r="1.6"/></svg>
+<span>엘리어트</span><svg class="dock-arrow" viewBox="0 0 12 12" aria-hidden="true"><path d="m3 7.5 3-3 3 3"/></svg>
+</button>
+<button id="chart-diagonals" type="button" aria-pressed="false" aria-controls="diagonal-overview">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 18h18M3 15l18-6"/><circle cx="9" cy="6" r="1.8"/><circle cx="16" cy="18" r="1.8"/></svg>
+<span>주요 가격선</span></button>
+<button id="chart-elliott-detail" type="button" aria-pressed="false" hidden>
+<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7.4"/><path d="m15.5 15.5 6 6M5.5 11.5 8 8l3 4 3.4-4.5"/></svg>
+<span>세부 파동</span></button>
+</div></div>
 <label id="chart-session-picker" hidden>Trading date (ET)<input type="date" id="chart-session-date"></label>
 <dialog id="execution-detail" class="order-sheet" aria-labelledby="execution-title" lang="ko">
 <header class="order-sheet-head"><h3 id="execution-title"></h3><button type="button" class="sheet-icon" id="execution-close" aria-label="체결 내역 닫기">×</button></header>

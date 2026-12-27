@@ -745,7 +745,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
     section = next;
     dialog.dataset.section = next;
     get("chart-tool-title").textContent = toolbox[next] || (next === "types" ? "Line Type"
-      : next === "elliott" ? "엘리어트 파동 테스트" : "Chart Toolbox");
+      : next === "elliott" ? "엘리어트 파동" : "Chart Toolbox");
     body.replaceChildren();
     if (!["types","root","elliott"].includes(next)) body.append(button("‹ Toolbox",()=>render("root")));
     sections[next]();
@@ -777,7 +777,7 @@ export function setupChartTools({redraw,moveTo,getView,alternatives,loadComparis
   function setDetails(on) {
     detailsOn=on;
     detailButton.setAttribute("aria-pressed",String(on));
-    detailButton.textContent=on?"세부파동 숨기기":"세부파동 보기";
+    detailButton.title=on?"세부 파동 숨기기":"세부 파동 보기";
   }
   function detailMarks(marks) {
     const main=marks.find(m=>m.elliott && m.type==="polyline");
