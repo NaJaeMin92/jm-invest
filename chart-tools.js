@@ -96,9 +96,8 @@ export function elliottDetails(bars,anchors=[],color="#4ee6c4",finer=[]) {
     if (points.length<3) return;
     marks.push({type:"polyline",points,color,style:"dash",detail:true});
     const prices=points.map(p=>p.price*Math.sign(points[1].price-points[0].price));
-    const [a,b,c,d,e,f]=prices;
-    const impulse=points.length===6 && b>a && c>a && c<b && d>b && e>b && e<d &&
-      f>d && d-c>=Math.min(b-a,f-e);
+    const [a,b,c,d]=prices;
+    const impulse=impulseShape(points);
     const zigzag=points.length===4 && b>a && c>a && c<b && d>b;
     const labels=impulse?["i","ii","iii","iv","v"]:zigzag?["a","b","c"]:null;
     if (labels) points.slice(1).forEach((point,i)=>marks.push({
@@ -147,6 +146,26 @@ function directionOf(points) {
     point.kind===((index%2===0)===(direction==="up")?"low":"high")) ? direction : null;
 }
 
+// Strict standard impulses only. Do not infer intrabar order at a shared pivot.
+function impulseShape(points) {
+  if (points.length!==6) return false;
+  const sign=Math.sign(points[1].price-points[0].price);
+  const [a,b,c,d,e,f]=points.map(p=>sign*p.price);
+  return b>a && c>a && c<b && d>b && e>b && e<d && f>d &&
+    d-c+1e-10>=Math.min(b-a,f-e);
+}
+
+function intactLegs(candles,points) {
+  for (let i=1;i<points.length;i++) {
+    const a=points[i-1],b=points[i];
+    const low=Math.min(a.price,b.price),high=Math.max(a.price,b.price);
+    for (let j=a.index+1;j<b.index;j++) {
+      if (candles[j].low<low || candles[j].high>high) return false;
+    }
+  }
+  return true;
+}
+
 export function findElliottWaves(bars,{currentOnly=false}={}) {
   const {candles,pivots,insufficientBars}=extractElliottPivots(bars);
   if (insufficientBars) return {candidates:[],pivotCount:0,insufficientBars:true};
@@ -164,10 +183,7 @@ export function findElliottWaves(bars,{currentOnly=false}={}) {
     const wave3 = Math.abs(p3-p2), wave4 = Math.abs(p4-p3);
     const wave5 = Math.abs(p5-p4);
     const direction = points[0].kind === "low" ? "up" : "down";
-    const valid = direction === "up"
-      ? p2 > p0 && p2 < p1 && p3 > p1 && p4 > p1 && p4 < p3 && p5 > p3
-      : p2 < p0 && p2 > p1 && p3 < p1 && p4 < p1 && p4 > p3 && p5 < p3;
-    if (!valid || wave3 < Math.min(wave1,wave5)) return null;
+    if (!impulseShape(points) || !intactLegs(candles,points)) return null;
 
     const ratios = {
       wave2:wave2/wave1,
@@ -282,12 +298,8 @@ export function findElliottScenarios(bars,radius=2,scale=1,daily) {
   // Coarser counts may skip small turns, but never a breach of a wave boundary.
   function intact(points,activeWave) {
     const last=points.at(-1);
-    for (let i=1;i<points.length;i++) {
-      const a=points[i-1],b=points[i];
-      if (b.index-a.index<3) return false;
-      const low=Math.min(a.price,b.price),high=Math.max(a.price,b.price);
-      if (candles.some(c=>c.index>a.index && c.index<b.index && (c.low<low || c.high>high))) return false;
-    }
+    if (!intactLegs(candles,points)) return false;
+    if (broad && points.some((p,i)=>i && p.index-points[i-1].index<3)) return false;
     const tail=candles.filter(c=>c.index>last.index);
     if (tail.some(c=>last.kind==="low"?c.low<last.price:c.high>last.price)) return false;
     if (activeWave===2 || activeWave===4) {
@@ -297,7 +309,7 @@ export function findElliottScenarios(bars,radius=2,scale=1,daily) {
     return true;
   }
   function project(points,activeWave) {
-    if (broad && !intact(points,activeWave)) return {scenarios:[]};
+    if (!intact(points,activeWave)) return {scenarios:[]};
     const direction=directionOf(points), sign=signFor(direction);
     const [origin,one,two,three,four]=points;
     const length=Math.abs(one.price-origin.price);
@@ -349,6 +361,7 @@ export function findElliottScenarios(bars,radius=2,scale=1,daily) {
         point.wave=activeWave+i;
         point.transition=point.wave===5?"5파 종료":point.wave+"파 종료 / "+(point.wave+1)+"파 시작";
       });
+      if (!impulseShape([...points,...path.slice(1)])) continue;
       const margin=Math.min(length*.06,Math.abs(end-path.at(-2).price)*.25,end*.1);
       if (!(margin>0) || path.some(p=>p.price<=0)) continue;
       scenarios.push({anchors:points.map(({time,price})=>({time,price})),name,color,direction,activeWave,nextWave:Math.min(5,activeWave+1),
@@ -511,6 +524,55 @@ export function matchingWaves(a,b,days) {
 
 const needsPair=key=>key==="fourHour" || key==="day";
 
+// Relative volume is supporting evidence only. Compare like sessions for short US afternoons.
+const sessionHour=new Intl.DateTimeFormat("en-GB",{timeZone:"America/New_York",hour:"2-digit",hourCycle:"h23"});
+export function originVolume(bars,index,fourHour=false) {
+  const volume=bars[index]?.[5];
+  if (!Number.isFinite(volume) || volume<=0) return null;
+  const slot=i=>sessionHour.format(bars[i][0]*1000);
+  const originSlot=fourHour?slot(index):null;
+  const samples=[];
+  for (let i=index-1;i>=0 && samples.length<20;i--) {
+    if (fourHour && slot(i)!==originSlot) continue;
+    const value=bars[i][5];
+    if (Number.isFinite(value) && value>0) samples.push(value);
+  }
+  if (samples.length<5) return null;
+  samples.sort((a,b)=>a-b);
+  const mid=Math.floor(samples.length/2);
+  return volume/((samples[mid]+samples[Math.floor((samples.length-1)/2)])/2);
+}
+
+// Rank only observed legs. Unknown components are neutral, never projected evidence.
+function waveRank(candidate,bars,key,detail,peers) {
+  const anchors=candidate.scenarios[0].anchors;
+  const volume=originVolume(bars,bars.findIndex(b=>b[0]===anchors[0].time),key==="fourHour");
+  const lengths=anchors.slice(1).map((p,i)=>Math.abs(p.price-anchors[i].price));
+  const ratios=[null,[.382,.5,.618,.786],[1,1.618,2.618],[.236,.382,.5],[.618,1,1.618]];
+  let fib=0,structure=0;
+  for (let i=0;i<lengths.length;i++) {
+    if (i) {
+      const ratio=lengths[i]/lengths[i===3?2:0];
+      const distance=Math.min(...ratios[i].map(r=>Math.abs(Math.log(ratio/r))));
+      fib+=Math.max(-1,1-distance*4);
+    }
+    const start=anchors[i],end=anchors[i+1];
+    const inner=detail.filter(p=>p.time>start.time && p.time<end.time);
+    const up=end.price>start.price;
+    if (inner[0]?.kind===(up?"low":"high")) inner.shift();
+    if (inner.at(-1)?.kind===(up?"high":"low")) inner.pop();
+    if (!inner.length) continue;
+    const leg=[start,...inner,end];
+    const [a,b,c,d]=leg.map(p=>Math.sign(end.price-start.price)*p.price);
+    const fits=i%2===0?impulseShape(leg):leg.length===4 && b>a && c>a && c<b && d>b;
+    if (fits) structure++;
+  }
+  const contrast=lengths.length>=4?
+    Math.min(1,Math.abs(lengths[1]/lengths[0]-lengths[3]/lengths[2])/.3):0;
+  return 3*structure/lengths.length + 2*fib/Math.max(1,lengths.length-1) +
+    contrast + peers + Math.max(-1,Math.min(1,Math.log2(volume??1)));
+}
+
 export function waveOptions(frames,{pairedOnly=false}={}) {
   const pools={};
   for (const key of viewKeys) {
@@ -544,6 +606,16 @@ export function waveOptions(frames,{pairedOnly=false}={}) {
     for (const key of ["fourHour","day"]) pools[key]=pools[key].filter(c=>paired.has(c));
   }
   const days={fourHour:1,day:1,week:7,month:31};
+  for (const key of viewKeys) {
+    if (!pools[key].length) continue;
+    const detail=extractElliottPivots(frames[key],true).pivots;
+    for (const candidate of pools[key]) {
+      const peers=viewKeys.filter(other=>other!==key && pools[other].some(peer=>
+        matchingWaves(candidate.scenarios[0],peer.scenarios[0],Math.max(days[key],days[other]))));
+      candidate.rank=waveRank(candidate,frames[key],key,detail,peers.length);
+    }
+    pools[key].sort((a,b)=>b.rank-a.rank);
+  }
   for (const key of viewKeys) for (const candidate of pools[key]) {
     candidate.matches=[];
     for (const [other,label] of elliottFrames) {
@@ -1451,6 +1523,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
       element("p","4시간봉은 미국 동부 시간 09:30과 13:30에 시작합니다. 마지막 구간은 정규장 마감까지만 포함하며 진행 중인 봉도 반영합니다."),
       element("p","화살표는 현재 파동 방향, 민트색 점은 현재가, 점선은 예상 경로입니다. 각 미니 차트는 독립적인 가격축을 사용합니다."),
       element("p","4시간봉과 일봉은 서로 일치하는 후보만 표시합니다. 연결 아이콘 옆에는 일치하는 시간대와 후보 번호가 표시됩니다. 추세·진행 파동·예상 방향이 같고 각 전환점의 시간 차이가 큰 봉 한 개 이내, 가격 차이가 0.5% 이내이며 첫 예상가 차이가 1% 이내일 때 일치로 판단합니다. 일치 여부는 예측 확률을 뜻하지 않습니다."),
+      element("p","일반 충격파의 가격 규칙을 통과한 후보를 세부파동 형태, 피보나치 비율, 2·4파 조정 깊이 차이, 시간대 일치 수와 시작 봉 거래량으로 정렬합니다. 거래량은 이전 최대 20개 봉의 중앙값과 비교하며 4시간봉은 같은 시간대만 사용합니다. 자료 부족 시 가감점이 없습니다. 순위는 적중 확률이 아닙니다."),
       element("p","첫 예상가가 현재가보다 높으면 매수, 낮으면 매도 관점입니다. 현재가가 참고 가격 범위 안에 있으면 매수구간·매도구간, 밖에 있으면 매수대기·매도대기로 표시합니다."),
       element("p","매수·매도 참고 구간은 마지막 전환점 이후 고점(매수) 또는 저점(매도)까지 움직인 폭의 38.2~61.8% 되돌림입니다. 전환점이 깨지거나 시세가 부족하면 가격 범위를 비워 두고 대기로 표시합니다."),
       element("p","저장 시세나 진행 중인 봉도 반영합니다. 단순 규칙에 따른 참고 표시로, 수익률을 검증한 매매 전략이 아닙니다."),

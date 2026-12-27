@@ -335,3 +335,34 @@ test("cross-frame matches require common pivots, timing, phase and target",async
     {anchors:[{time:1,price:105},base.anchors[1]]},{points:[{price:140},{price:125}]}])
     assert.equal(matchingWaves(base,{...other,...changes},1),false);
 });
+
+test("origin volume uses only prior positive observations in the same session slot",async()=>{
+  const {originVolume}=await import("../chart-tools.js");
+  const bars=[];
+  for (let i=0;i<7;i++) {
+    const t=Date.UTC(2026,11,1+i,14,30)/1000;
+    bars.push([t,1,2,1,2,i===5?200:100],[t+14400,1,2,1,2,900]);
+  }
+  assert.equal(originVolume(bars,10,true),2);
+  assert.equal(originVolume(bars,8,true),null);
+  bars[10][5]=0;
+  assert.equal(originVolume(bars,10,true),null);
+});
+
+test("a wick through the last pivot invalidates even the narrow third wave",()=>{
+  const bars=addTail(candles([110,100,120,110,130]),[131,132]);
+  const third=()=>findElliottScenarios(bars).alternatives?.some(c=>c.scenarios[0].activeWave===3);
+  assert.ok(third());
+  bars.at(-1)[3]=109;
+  assert.ok(!third());
+});
+
+test("origin volume boosts rank without creating or eliminating a count",()=>{
+  const day=candles([110,100,120,110,115]);
+  const rank=()=>waveOptions({day}).day.find(c=>c.scenarios[0].anchors[0].time===8).rank;
+  const base=rank();
+  day[8][5]=250;
+  assert.ok(rank()>base);
+  day[8][5]=0;
+  assert.equal(rank(),base);
+});
