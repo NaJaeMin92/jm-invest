@@ -637,8 +637,8 @@ export function allWaveMarks(pool,completed) {
 }
 
 // Show all projected paths by default, with one set of transition labels.
-export function selectedWaveMarks(marks,selection=new Set([0]),routeName="전체") {
-  const candidates=marks.filter(mark=>selection.has(mark.candidate));
+export function selectedWaveMarks(marks,candidate=0,routeName="전체") {
+  const candidates=marks.filter(mark=>mark.candidate===candidate);
   const routes=new Set(candidates.filter(m=>m.name===routeName).map(m=>m.candidate));
   const visible=routeName==="전체"?candidates:candidates.filter(m=>!m.forecast || (routes.has(m.candidate)?m.name===routeName:m.waveLabel));
   const forecasts=visible.filter(m=>m.forecast);
@@ -1120,7 +1120,8 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     const choices=allWaves?.[frame]?.filter(m=>m.waveLabel)??[];
     picker.hidden=!series || !choices.length;
     if (picker.hidden) return;
-    const selected=selections.get(frame)??new Set([0]);
+    const previous=selections.get(frame);
+    const selected=choices.find(mark=>mark.candidate===previous)?.candidate??choices[0].candidate;
     selections.set(frame,selected);
     const variants=[...new Set(allWaves[frame].filter(m=>m.forecast).map(m=>m.name))];
     if (variants.length>1) {
@@ -1132,19 +1133,18 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
       picker.append(select);
     }
     picker.append(element("span","후보"));
+    const controls=[];
     for (const mark of choices) {
       const id=mark.candidate;
       const control=button(mark.waveLabel,()=>{
-        if (selected.has(id)) selected.delete(id);
-        else {
-          selected.add(id);
-          options.layers.drawings=true;
-          fitWaveStart((mark.forecast?.anchors??mark.points)[0].time);
-        }
-        control.setAttribute("aria-pressed",String(selected.has(id)));
+        selections.set(frame,id);
+        for (const item of controls) item.setAttribute("aria-pressed",String(item===control));
+        options.layers.drawings=true;
+        fitWaveStart((mark.forecast?.anchors??mark.points)[0].time);
         message="";
         update();
-      },selected.has(id));
+      },selected===id);
+      controls.push(control);
       control.title="시작 $"+(mark.forecast?.anchors??mark.points)[0].price.toFixed(2);
       control.append(element("small",control.title));
       highlightMatch(control,mark.matches,true);
@@ -1541,7 +1541,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     help.append(element("summary","차트 읽는 법과 후보 선정 기준"),
       element("p","4시간봉은 미국 동부 시간 09:30과 13:30에 시작합니다. 마지막 구간은 정규장 마감까지만 포함하며 진행 중인 봉도 반영합니다."),
       element("p","상승 추세의 1파는 상승, 하락 추세의 1파는 하락입니다. 화살표는 현재 파동 방향, 민트색 점은 현재가, 점선은 예상 경로입니다. 각 미니 차트는 독립적인 가격축을 사용합니다."),
-      element("p","각 주기의 후보를 모두 표시합니다. 연결 아이콘 옆에는 일치하는 시간대와 후보 번호가 표시됩니다. 추세·진행 파동·예상 방향이 같고 각 전환점의 시간 차이가 큰 봉 한 개 이내, 가격 차이가 0.5% 이내이며 첫 예상가 차이가 1% 이내일 때 일치로 판단합니다. 일치 여부는 예측 확률을 뜻하지 않습니다."),
+      element("p","각 주기의 후보 목록에서 하나를 선택하면 해당 후보의 경로만 그립니다. 연결 아이콘 옆에는 일치하는 시간대와 후보 번호가 표시됩니다. 추세·진행 파동·예상 방향이 같고 각 전환점의 시간 차이가 큰 봉 한 개 이내, 가격 차이가 0.5% 이내이며 첫 예상가 차이가 1% 이내일 때 일치로 판단합니다. 일치 여부는 예측 확률을 뜻하지 않습니다."),
       element("p","일반 충격파의 가격 규칙을 통과한 후보를 세부파동 형태, 피보나치 비율, 2·4파 조정 깊이 차이, 시간대 일치 수와 시작 봉 거래량으로 정렬합니다. 거래량은 이전 최대 20개 봉의 중앙값과 비교하며 4시간봉은 같은 시간대만 사용합니다. 자료 부족 시 가감점이 없습니다. 순위는 적중 확률이 아닙니다."),
       element("p","첫 예상가가 현재가보다 높으면 매수, 낮으면 매도 관점입니다. 현재가가 참고 가격 범위 안에 있으면 매수구간·매도구간, 밖에 있으면 매수대기·매도대기로 표시합니다."),
       element("p","매수·매도 참고 구간은 마지막 전환점 이후 고점(매수) 또는 저점(매도)까지 움직인 폭의 38.2~61.8% 되돌림입니다. 전환점이 깨지거나 시세가 부족하면 가격 범위를 비워 두고 대기로 표시합니다."),

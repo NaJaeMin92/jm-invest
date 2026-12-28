@@ -257,15 +257,15 @@ test("all routes are visible by default and a single route can be selected",()=>
   const first=selectedWaveMarks(marks);
   assert.deepEqual(first.map(m=>m.points),pool[0].scenarios.map(r=>r.points));
   assert.equal(first.filter(m=>m.showTransitions).length,1);
-  const short=selectedWaveMarks(marks,new Set([0]),"단축");
+  const short=selectedWaveMarks(marks,0,"단축");
   assert.deepEqual(short.map(m=>m.points),[pool[0].scenarios.find(r=>r.name==="단축").points]);
-  const second=selectedWaveMarks(marks,new Set([1]));
+  const second=selectedWaveMarks(marks,1);
   assert.deepEqual(second.map(m=>m.points),pool[1].scenarios.map(r=>r.points));
   assert.equal(second[0].showTransitions,true);
   assert.equal(second[0].forecast.endTime,Math.max(...second.map(m=>m.points.at(-1).time)));
   assert.equal(new Set(second.map(m=>m.forecast)).size,1);
-  assert.equal(selectedWaveMarks(marks,new Set([0,1])).length,first.length+second.length);
-  assert.deepEqual(selectedWaveMarks(marks,new Set()),[]);
+  assert.ok(second.every(m=>m.candidate===1));
+  assert.deepEqual(selectedWaveMarks(marks,99),[]);
 });
 
 function nestedSwings(mirror=false) {

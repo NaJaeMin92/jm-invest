@@ -6,7 +6,7 @@ import {setupStockTrades} from "./assets/stock-trades.js?v=163";
 import {setupExecutionFlags} from "./chart-executions.js?v=145";
 import {calculateSigma, loadWeeklyBand} from "./market-panels.js?v=104";
 
-import {setupChartTools} from "./chart-tools.js?v=117";
+import {setupChartTools} from "./chart-tools.js?v=118";
 import {orderKinds, needsPrice, populateKinds} from "./orders.js?v=83";
 
 const get = id => document.getElementById(id);
