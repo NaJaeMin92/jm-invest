@@ -250,14 +250,16 @@ test("short parent legs use real lower interval pivots only when the interval is
   assert.equal(line.points.length,4);
 });
 
-test("only the first count is on initially, and toggles keep price variants together",()=>{
+test("one route is visible per selected candidate, with independently selectable alternatives",()=>{
   const day=candles([110,100,120,110,115]);
   const pool=waveOptions({day}).day;
   const marks=allWaveMarks(pool);
   const first=selectedWaveMarks(marks);
-  assert.deepEqual(first.map(m=>m.points),pool[0].scenarios.map(r=>r.points));
+  assert.deepEqual(first.map(m=>m.points),[pool[0].scenarios[0].points]);
+  const short=selectedWaveMarks(marks,new Set([0]),"단축");
+  assert.deepEqual(short.map(m=>m.points),[pool[0].scenarios.find(r=>r.name==="단축").points]);
   const second=selectedWaveMarks(marks,new Set([1]));
-  assert.deepEqual(second.map(m=>m.points),pool[1].scenarios.map(r=>r.points));
+  assert.deepEqual(second.map(m=>m.points),[pool[1].scenarios[0].points]);
   assert.equal(second[0].showTransitions,true);
   assert.equal(second[0].forecast.endTime,Math.max(...second.map(m=>m.points.at(-1).time)));
   assert.equal(new Set(second.map(m=>m.forecast)).size,1);

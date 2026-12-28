@@ -636,9 +636,11 @@ export function allWaveMarks(pool,completed) {
   return marks;
 }
 
-// Keep every price variant of a selected count on the same time axis.
-export function selectedWaveMarks(marks,selection=new Set([0])) {
-  const visible=marks.filter(mark=>selection.has(mark.candidate));
+// Draw a single route per candidate. Keep the other targets available for switching.
+export function selectedWaveMarks(marks,selection=new Set([0]),routeName="기준") {
+  const candidates=marks.filter(mark=>selection.has(mark.candidate));
+  const routes=new Set(candidates.filter(m=>m.name===routeName).map(m=>m.candidate));
+  const visible=candidates.filter(m=>!m.forecast || (routes.has(m.candidate)?m.name===routeName:m.waveLabel));
   const forecasts=visible.filter(m=>m.forecast);
   if (!forecasts.length) return visible;
   const endTime=Math.max(...forecasts.map(m=>m.points.at(-1).time));
@@ -1097,9 +1099,9 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
   const allButton=get("chart-elliott-all");
   const picker=get("wave-picker");
   const selections=new Map();
-  let allWaves=null;
+  let allWaves=null, routeName="기준";
   function activeMarks(key) {
-    return allWaves?.[key] && selectedWaveMarks(allWaves[key],selections.get(key));
+    return allWaves?.[key] && selectedWaveMarks(allWaves[key],selections.get(key),routeName);
   }
   function highlightMatch(control,matches,caption=false) {
     if (!matches?.length) return;
@@ -1120,6 +1122,15 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     if (picker.hidden) return;
     const selected=selections.get(frame)??new Set([0]);
     selections.set(frame,selected);
+    const variants=[...new Set(allWaves[frame].filter(m=>m.forecast).map(m=>m.name))];
+    if (variants.length>1) {
+      const select=element("select","");
+      select.setAttribute("aria-label","예상 경로");
+      for (const name of variants) select.append(element("option",name));
+      select.value=variants.includes(routeName)?routeName:variants[0];
+      select.onchange=()=>{routeName=select.value;update();};
+      picker.append(select);
+    }
     picker.append(element("span","후보"));
     for (const mark of choices) {
       const id=mark.candidate;
@@ -1142,7 +1153,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     }
   }
   function setAllWaves(marks) {
-    if (!marks) selections.clear();
+    if (!marks) {selections.clear();routeName="기준";}
     allWaves=marks;
     renderPicker();
     allButton.setAttribute("aria-pressed",String(Boolean(allWaves)));
@@ -1236,13 +1247,11 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     dialog.close();
     update();
   }
-  function drawElliottScenario(routes) {
+  function drawElliottScenario(scenario) {
     setAllWaves(null);
-    const [scenario]=routes;
     const forecast={anchors:[...scenario.anchors,scenario.points[0]],startTime:scenario.points[0].time,endTime:scenario.target.time};
-    const marks=routes.map(({points,color,name})=>({
-      type:"polyline",points,color,style:"dash",elliott:true,forecast,name,showTransitions:points===scenario.points
-    }));
+    const {points,color,name}=scenario;
+    const marks=[{type:"polyline",points,color,style:"dash",elliott:true,forecast,name,showTransitions:true}];
     saved=[...saved.filter(d=>!d.elliott),...marks].slice(-250);
     forecastBands=true;
     options.layers.drawings=true;
@@ -1291,7 +1300,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     panel.append(card);
   }
   function appendElliottScenario(panel,routes,interval,label,bars) {
-    const [scenario]=routes;
+    let [scenario]=routes;
     const card=element("article","");
     card.className="elliott-scenario";
     const direction=scenario.direction==="up"?"상승":"하락";
@@ -1312,7 +1321,8 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     const pastLine=values=>values.flatMap((v,i)=>Number.isFinite(v)?[[12+168*i/(history.length-1),y(v)]]:[]);
     const band=[...pastLine(bands[0]),...pastLine(bands[2]).reverse()];
     const nowY=y(scenario.points[0].price);
-    preview.innerHTML=`<svg viewBox="0 0 360 151" width="100%" role="img" aria-label="회색 종가와 볼린저밴드, 민트색 파동과 점선 예상 경로" stroke-linecap="round" stroke-linejoin="round" font-family="system-ui">
+    function renderRoute() {
+      preview.innerHTML=`<svg viewBox="0 0 360 151" width="100%" role="img" aria-label="회색 종가와 볼린저밴드, 민트색 파동과 점선 예상 경로" stroke-linecap="round" stroke-linejoin="round" font-family="system-ui">
       <rect width="360" height="151" rx="10" fill="#0d1929"/>
       <path d="M10 32H350 M10 74H350 M10 116H350" stroke="#1d2c3e" stroke-width=".8"/>
       <polygon fill="#7398b6" fill-opacity=".12" points="${band.join(" ")}"/>
@@ -1322,21 +1332,41 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
       <polyline fill="none" stroke="#62dabb" stroke-width="2.25" points="${anchors.map(p=>[p.x,y(p.price)]).join(" ")} 180,${nowY}"/>
       ${anchors.map((p,i)=>`<circle cx="${p.x}" cy="${y(p.price)}" r="2.7" stroke="#62dabb" stroke-width="1.6" fill="#0d1929"/>
         <text x="${p.x}" y="${y(p.price)+(p.price>(anchors[i-1]??anchors[1]).price?-8:14)}" text-anchor="middle" fill="#84e5ca" font-size="11" font-weight="600" stroke="#0d1929" stroke-width="3" paint-order="stroke">${i}</text>`).join("")}
-      ${[...routes].reverse().map(r=>`<polyline fill="none" stroke="${r.color}" opacity="${r===scenario?1:.82}" stroke-width="${r===scenario?2.2:1.5}" stroke-dasharray="${r===scenario?"5 4":"3 4"}" points="${r.points.map(p=>[x(p.time),y(p.price)]).join(" ")}"/>`).join("")}
+      <polyline fill="none" stroke="${scenario.color}" stroke-width="2.2" stroke-dasharray="5 4" points="${scenario.points.map(p=>[x(p.time),y(p.price)]).join(" ")}"/>
       ${scenario.points.slice(1).map((p,i)=>`<circle cx="${x(p.time)}" cy="${y(p.price)}" r="3" stroke="#0d1929" fill="${scenario.color}"/><text x="${Math.min(341,x(p.time))}" y="${y(p.price)+(p.price>scenario.points[i].price?-8:14)}" text-anchor="middle" font-size="11" font-weight="600" fill="${scenario.color}" stroke="#0d1929" stroke-width="3" paint-order="stroke">${transitionText(p)}</text>`).join("")}
       <circle cx="180" cy="${nowY}" r="6" fill="#62dabb" opacity=".22"/>
       <circle cx="180" cy="${nowY}" r="3.5" fill="#62dabb" stroke="#0d1929"/>
       <text x="180" y="146" text-anchor="middle" fill="#a4b9c9" font-size="10">현재</text></svg>`;
+    }
+    renderRoute();
     const extra=element("details","");
     extra.append(element("summary","파동별 가격과 분석 기준"),basis,
       element("small",anchors.map((p,i)=>(i?i+"파":"시작")+" $"+p.price.toFixed(2)).join(" → ")),
       element("small","회청색 음영은 볼린저밴드 · 실제 종가 20봉 기준 ±2σ. 예상 경로 계산에는 사용하지 않습니다."));
-    card.append(title,preview);
-    for (const p of scenario.points.slice(1)) {
-      const label=element("small",`${scenario.name} · $${p.price.toFixed(2)} · ${p.transition} 예상`);
-      label.style.color=scenario.color;
-      extra.append(label);
+    const choices=element("div","");
+    choices.className="wave-routes";
+    const details=element("div","");
+    function showPrices() {
+      details.replaceChildren();
+      for (const p of scenario.points.slice(1)) {
+        const label=element("small",`${scenario.name} · $${p.price.toFixed(2)} · ${p.transition} 예상`);
+        label.style.color=scenario.color;
+        details.append(label);
+      }
     }
+    showPrices();
+    extra.append(details);
+    for (const route of routes) {
+      const control=button(route.name,()=>{
+        scenario=route;
+        for (const item of choices.children) item.setAttribute("aria-pressed",String(item===control));
+        renderRoute();
+        showPrices();
+      },route===scenario);
+      control.style.setProperty("--route",route.color);
+      choices.append(control);
+    }
+    card.append(title,choices,preview);
     const targets=element("div","");
     targets.className="wave-targets";
     targets.style.gridTemplateColumns="auto repeat("+(scenario.points.length-1)+",minmax(0,1fr))";
@@ -1359,7 +1389,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
       try {
         await selectElliottFrame(interval,{start:scenario.anchors[0].time,end:scenario.points[0].time});
         if (!series) throw new Error(`${label} 차트 데이터를 불러오지 못했습니다.`);
-        drawElliottScenario(routes);
+        drawElliottScenario(scenario);
       } catch (error) {
         draw.disabled=false;
         const status=card.querySelector(".elliott-draw-status") || element("p","");
@@ -1512,7 +1542,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
       element("p","첫 예상가가 현재가보다 높으면 매수, 낮으면 매도 관점입니다. 현재가가 참고 가격 범위 안에 있으면 매수구간·매도구간, 밖에 있으면 매수대기·매도대기로 표시합니다."),
       element("p","매수·매도 참고 구간은 마지막 전환점 이후 고점(매수) 또는 저점(매도)까지 움직인 폭의 38.2~61.8% 되돌림입니다. 전환점이 깨지거나 시세가 부족하면 가격 범위를 비워 두고 대기로 표시합니다."),
       element("p","저장 시세나 진행 중인 봉도 반영합니다. 단순 규칙에 따른 참고 표시로, 수익률을 검증한 매매 전략이 아닙니다."),
-      element("p","작은 움직임을 걸러 큰 파동도 탐색합니다. 4시간봉은 일봉의 고점·저점과 실제 가격이 일치하면 시작점으로 검토합니다. 같은 파동도 시작점이 다르면 별도 후보입니다. 기준·단축·확장은 같은 후보의 예상 길이를 달리한 경로입니다."));
+      element("p","작은 움직임을 걸러 큰 파동도 탐색합니다. 4시간봉은 일봉의 고점·저점과 실제 가격이 일치하면 시작점으로 검토합니다. 같은 파동도 시작점이 다르면 별도 후보입니다. 기준·단축·확장은 같은 후보의 예상 길이를 달리한 경로입니다. 한 번에 한 경로를 표시합니다."));
     detail.append(help);
     body.append(results);
   }
@@ -1582,10 +1612,11 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     pause:stopTimer,
     chartOptions() {
       const batch=activeMarks(frame);
+      const savedForecast=saved.find(mark=>mark.forecast?.startTime===series?.bars.at(-1)?.[0]);
       const marks = replay
         ? saved.filter(mark => mark.points.every(point => point.time <= series.bars[replay.end-1][0]))
         : batch ? [...saved.filter(m=>!m.elliott),...batch]
-        : saved.filter(mark=>!mark.forecast || mark.forecast.startTime===series?.bars.at(-1)?.[0]);
+        : saved.filter(mark=>!mark.forecast || mark===savedForecast);
       const forecast=marks.find(mark=>mark.forecast)?.forecast;
       const details=detailsOn && !replay && series ? detailMarks(marks) : [];
       const drawings=[...marks,...details];

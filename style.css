@@ -1783,3 +1783,8 @@ a.position-identity { color:inherit; text-decoration:none; }
 .wave-heading strong {white-space:nowrap}
 .wave-heading span {margin-left:auto}
 @media(max-width:365px){.wave-heading {font-size:12px}.wave-heading span {font-size:10px}}
+
+.wave-routes {display:flex;gap:5px}
+#chart-tool-body .wave-routes button {flex:1;min-height:34px;font-size:12px;background:#162234;border:1px solid #304154;border-radius:9px}
+#chart-tool-body .wave-routes button[aria-pressed=true] {color:var(--route);border-color:var(--route);background:#203349}
+#wave-picker select {flex:none;min-height:36px;padding:4px 8px;background:#162234;color:#edf6ff;border:1px solid #304154;border-radius:9px;font-size:13px}
