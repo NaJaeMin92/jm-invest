@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {aggregate,isIntraday,prepareChart,mergeHourly} from "../instrument-chart.js";
 import {executionGroups} from "../chart-executions.js";
-import {findElliottWavesByFrame,waveOptions} from "../chart-tools.js";
+import {findElliottWavesByFrame,waveOptions,frameWaveMarks} from "../chart-tools.js";
 
 const stamp=iso=>Date.parse(iso)/1000;
 const candle=(time,n)=>[time,n,n+2,n-1,n+1,10];
@@ -57,16 +57,25 @@ test("partial cached hours cannot discard prior sessions or double-count overlap
   assert.deepEqual(mergeHourly([...session,...next],refreshed),[...session,...refreshed]);
 });
 
-test("paired display filters both short frames before numbering and preserves longer counts",()=>{
+test("each frame keeps unmatched counts and matching labels use visible numbers",()=>{
   const {daily:day,hourly}=JSON.parse(readFileSync(new URL("../assets/quotes/SOXX.json",import.meta.url)));
   const frames={day,fourHour:aggregate(hourly,"fourHour"),week:aggregate(day,"week"),month:aggregate(day,"month")};
-  const raw=waveOptions(frames), shown=waveOptions(frames,{pairedOnly:true});
-  for (const key of ["week","month"]) assert.deepEqual(shown[key].map(c=>c.scenarios),raw[key].map(c=>c.scenarios));
-  for (const [key,other,label,back] of [["fourHour","day","일봉","4시간"],["day","fourHour","4시간","일봉"]]) {
-    const expected=raw[key].filter(c=>c.matches.some(m=>m.startsWith(label)));
-    assert.deepEqual(shown[key].map(c=>c.scenarios),expected.map(c=>c.scenarios));
-    shown[key].forEach((c,i)=>assert.ok(shown[other].some((peer,j)=>
-      c.matches.includes(label+" "+(j+1)+"번") && peer.matches.includes(back+" "+(i+1)+"번"))));
+  const pools=waveOptions(frames), marks=frameWaveMarks(frames);
+  for (const key of Object.keys(frames)) {
+    const visible=marks[key].filter(m=>m.forecast && m.waveLabel);
+    assert.equal(visible.length,pools[key].length);
+    visible.forEach((m,i)=>assert.deepEqual(m.matches,pools[key][i].matches));
   }
-  assert.deepEqual(waveOptions({...frames,fourHour:[]},{pairedOnly:true}).day,[]);
+  for (const [key,other,label,back] of [["fourHour","day","일봉","4시간"],["day","fourHour","4시간","일봉"]]) {
+    pools[key].forEach((c,i)=>c.matches.filter(m=>m.startsWith(label)).forEach(m=>{
+      const peer=pools[other][Number(m.split(" ")[1].slice(0,-1))-1];
+      assert.ok(peer.matches.includes(back+" "+(i+1)+"번"));
+    }));
+  }
+  const noHours=frameWaveMarks({...frames,fourHour:[]});
+  assert.ok(noHours.day.some(m=>m.forecast));
+  assert.deepEqual(noHours.fourHour,[]);
+  const noDaily=frameWaveMarks({...frames,day:[]});
+  assert.ok(noDaily.fourHour.some(m=>m.forecast));
+  assert.deepEqual(noDaily.day,[]);
 });

@@ -522,8 +522,6 @@ export function matchingWaves(a,b,days) {
     near(a.points[1].price,b.points[1].price,.01);
 }
 
-const needsPair=key=>key==="fourHour" || key==="day";
-
 // Relative volume is supporting evidence only. Compare like sessions for short US afternoons.
 const sessionHour=new Intl.DateTimeFormat("en-GB",{timeZone:"America/New_York",hour:"2-digit",hourCycle:"h23"});
 export function originVolume(bars,index,fourHour=false) {
@@ -573,7 +571,7 @@ function waveRank(candidate,bars,key,detail,peers) {
     contrast + peers + Math.max(-1,Math.min(1,Math.log2(volume??1)));
 }
 
-export function waveOptions(frames,{pairedOnly=false}={}) {
+export function waveOptions(frames) {
   const pools={};
   for (const key of viewKeys) {
     const bars=frames[key];
@@ -593,17 +591,6 @@ export function waveOptions(frames,{pairedOnly=false}={}) {
       if (correction.scenarios.length) choices.set("A",correction);
     }
     pools[key]=[...choices.values()];
-  }
-  // Filter before assigning display numbers so peer references stay reciprocal.
-  if (pairedOnly) {
-    const paired=new Set();
-    for (const short of pools.fourHour) for (const daily of pools.day) {
-      if (matchingWaves(short.scenarios[0],daily.scenarios[0],1)) {
-        paired.add(short);
-        paired.add(daily);
-      }
-    }
-    for (const key of ["fourHour","day"]) pools[key]=pools[key].filter(c=>paired.has(c));
   }
   const days={fourHour:1,day:1,week:7,month:31};
   for (const key of viewKeys) {
@@ -663,10 +650,10 @@ export function selectedWaveMarks(marks,selection=new Set([0])) {
   });
 }
 
-function frameWaveMarks(frames) {
-  const pools=waveOptions(frames,{pairedOnly:true});
+export function frameWaveMarks(frames) {
+  const pools=waveOptions(frames);
   const completed=findElliottWavesByFrame(frames);
-  return Object.fromEntries(viewKeys.map(key=>[key,allWaveMarks(pools[key],needsPair(key)?null:completed[key].candidates[0])]));
+  return Object.fromEntries(viewKeys.map(key=>[key,allWaveMarks(pools[key],completed[key].candidates[0])]));
 }
 
 function transitionText(point) {
@@ -1402,7 +1389,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
       return;
     }
     const analyzed=state?.analyzed??findElliottWavesByFrame(frames);
-    const pools=state?.pools??waveOptions(frames,{pairedOnly:true});
+    const pools=state?.pools??waveOptions(frames);
     const selection=state?.selection??Object.fromEntries(viewKeys.map(key=>[key,0]));
     for (const key of viewKeys) if (!pools[key][selection[key]]) selection[key]=0;
     const conversion=getConversion();
@@ -1438,7 +1425,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     }
     results.append(choices,detail);
     for (const [interval,label] of elliottFrames) {
-      const result=needsPair(interval)?{...analyzed[interval],candidates:[]}:analyzed[interval];
+      const result=analyzed[interval];
       const currentScenario=pools[interval][selection[interval]]??{scenarios:[]};
       const panel=element("section","");
       panel.className="elliott-timeframe";
@@ -1467,7 +1454,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
         control.append(phase,actionLabel(route,frames[interval],zone),rangeLabel(zone,true),trace,element("small",route.activeWave+"파 끝 예상"),element("b","$"+route.points[1].price.toFixed(2)));
         if (conversion) control.append(soxlNote("SOXL "+soxlPrice(conversion.path(route.points)[0])));
       } else {
-        control.append(element("strong",result.insufficientBars?"시세 부족":result.candidates.length?"5파 완료":"후보 없음"),element("small",result.insufficientBars?result.barCount+" / 20개":needsPair(interval)?"매칭 없음":result.candidates.length?"조정 검토":"조건 미충족"));
+        control.append(element("strong",result.insufficientBars?"시세 부족":result.candidates.length?"5파 완료":"후보 없음"),element("small",result.insufficientBars?result.barCount+" / 20개":result.candidates.length?"조정 검토":"조건 미충족"));
       }
       choices.append(control);
       items.push({key:interval,control,panel,available:Boolean(route||result.candidates.length)});
@@ -1504,9 +1491,7 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
         panel.append(list);
       }
       if (!currentScenario.scenarios.length && !result.insufficientBars) {
-        const peer=interval==="day"?"fourHour":"day";
-        const reason=analyzed[peer].insufficientBars?"상대 시간대의 시세가 부족해 4시간봉과 일봉을 비교할 수 없습니다.":"4시간봉과 일봉에서 서로 일치하는 후보가 없습니다.";
-        panel.append(element("p",needsPair(interval)?reason:"현재 데이터 시점에서 미완성 파동 조건을 확인하지 못했습니다."));
+        panel.append(element("p","이 주기에서 현재 진행 중인 파동 후보를 찾지 못했습니다."));
       }
       if (currentScenario.scenarios.length) appendElliottScenario(panel,currentScenario.scenarios,interval,label,frames[interval]);
       if (result.insufficientBars) panel.append(element("p","분석에 최소 20개 봉이 필요합니다. 현재 "+result.barCount+"개"));
@@ -1521,8 +1506,8 @@ export function setupChartTools({getConversion,redraw,moveTo,getView,alternative
     help.className="wave-help";
     help.append(element("summary","차트 읽는 법과 후보 선정 기준"),
       element("p","4시간봉은 미국 동부 시간 09:30과 13:30에 시작합니다. 마지막 구간은 정규장 마감까지만 포함하며 진행 중인 봉도 반영합니다."),
-      element("p","화살표는 현재 파동 방향, 민트색 점은 현재가, 점선은 예상 경로입니다. 각 미니 차트는 독립적인 가격축을 사용합니다."),
-      element("p","4시간봉과 일봉은 서로 일치하는 후보만 표시합니다. 연결 아이콘 옆에는 일치하는 시간대와 후보 번호가 표시됩니다. 추세·진행 파동·예상 방향이 같고 각 전환점의 시간 차이가 큰 봉 한 개 이내, 가격 차이가 0.5% 이내이며 첫 예상가 차이가 1% 이내일 때 일치로 판단합니다. 일치 여부는 예측 확률을 뜻하지 않습니다."),
+      element("p","상승 추세의 1파는 상승, 하락 추세의 1파는 하락입니다. 화살표는 현재 파동 방향, 민트색 점은 현재가, 점선은 예상 경로입니다. 각 미니 차트는 독립적인 가격축을 사용합니다."),
+      element("p","각 주기의 후보를 모두 표시합니다. 연결 아이콘 옆에는 일치하는 시간대와 후보 번호가 표시됩니다. 추세·진행 파동·예상 방향이 같고 각 전환점의 시간 차이가 큰 봉 한 개 이내, 가격 차이가 0.5% 이내이며 첫 예상가 차이가 1% 이내일 때 일치로 판단합니다. 일치 여부는 예측 확률을 뜻하지 않습니다."),
       element("p","일반 충격파의 가격 규칙을 통과한 후보를 세부파동 형태, 피보나치 비율, 2·4파 조정 깊이 차이, 시간대 일치 수와 시작 봉 거래량으로 정렬합니다. 거래량은 이전 최대 20개 봉의 중앙값과 비교하며 4시간봉은 같은 시간대만 사용합니다. 자료 부족 시 가감점이 없습니다. 순위는 적중 확률이 아닙니다."),
       element("p","첫 예상가가 현재가보다 높으면 매수, 낮으면 매도 관점입니다. 현재가가 참고 가격 범위 안에 있으면 매수구간·매도구간, 밖에 있으면 매수대기·매도대기로 표시합니다."),
       element("p","매수·매도 참고 구간은 마지막 전환점 이후 고점(매수) 또는 저점(매도)까지 움직인 폭의 38.2~61.8% 되돌림입니다. 전환점이 깨지거나 시세가 부족하면 가격 범위를 비워 두고 대기로 표시합니다."),
