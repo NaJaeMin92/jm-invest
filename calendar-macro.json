@@ -1,5 +1,5 @@
 {
- "updatedAt": "2027-01-01T20:58:06+00:00",
+ "updatedAt": "2027-01-02T08:10:19+00:00",
  "events": [
   {
    "series": "FOMC",
@@ -15,7 +15,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "PCE",
@@ -23,7 +23,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "FOMC",
@@ -31,7 +31,7 @@
    "source": "Federal Reserve",
    "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "GDP",
@@ -39,7 +39,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "PCE",
@@ -47,7 +47,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "FOMC",
@@ -55,7 +55,7 @@
    "source": "Federal Reserve",
    "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "GDP",
@@ -63,7 +63,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "PCE",
@@ -71,7 +71,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "GDP",
@@ -79,7 +79,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "PCE",
@@ -87,7 +87,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "FOMC",
@@ -95,7 +95,7 @@
    "source": "Federal Reserve",
    "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "GDP",
@@ -103,7 +103,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "PCE",
@@ -111,7 +111,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "FOMC",
@@ -119,7 +119,7 @@
    "source": "Federal Reserve",
    "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "GDP",
@@ -127,7 +127,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "PCE",
@@ -135,7 +135,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "GDP",
@@ -143,7 +143,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "PCE",
@@ -151,7 +151,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "FOMC",
@@ -159,7 +159,7 @@
    "source": "Federal Reserve",
    "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "GDP",
@@ -167,7 +167,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "PCE",
@@ -175,7 +175,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "FOMC",
@@ -183,7 +183,7 @@
    "source": "Federal Reserve",
    "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "GDP",
@@ -191,7 +191,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "PCE",
@@ -199,7 +199,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "GDP",
@@ -207,7 +207,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "PCE",
@@ -215,7 +215,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "FOMC",
@@ -223,7 +223,7 @@
    "source": "Federal Reserve",
    "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "CPI",
@@ -239,7 +239,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "PCE",
@@ -247,7 +247,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "FOMC",
@@ -255,7 +255,7 @@
    "source": "Federal Reserve",
    "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "CPI",
@@ -271,7 +271,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "PCE",
@@ -279,7 +279,7 @@
    "source": "BEA",
    "url": "https://www.bea.gov/news/schedule/full",
    "estimated": false,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "CPI",
@@ -295,7 +295,7 @@
    "source": "Federal Reserve",
    "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
    "estimated": true,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "GDP",
@@ -351,7 +351,7 @@
    "source": "Federal Reserve",
    "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
    "estimated": true,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "GDP",
@@ -383,7 +383,7 @@
    "source": "Federal Reserve",
    "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
    "estimated": true,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "GDP",
@@ -431,7 +431,7 @@
    "source": "Federal Reserve",
    "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
    "estimated": true,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "CPI",
@@ -471,7 +471,7 @@
    "source": "Federal Reserve",
    "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
    "estimated": true,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "GDP",
@@ -527,7 +527,7 @@
    "source": "Federal Reserve",
    "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
    "estimated": true,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "GDP",
@@ -583,7 +583,7 @@
    "source": "Federal Reserve",
    "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
    "estimated": true,
-   "checkedAt": "2027-01-01T20:58:06+00:00"
+   "checkedAt": "2027-01-02T08:10:19+00:00"
   },
   {
    "series": "GDP",
